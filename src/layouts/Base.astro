@@ -3,6 +3,8 @@ import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/noto-kufi-arabic';
 import '../styles/global.css';
 import Logo from '../components/Logo.astro';
+import Icon from '../components/Icon.astro';
+import { listingTypes } from '../lib/listings';
 import { isRtl, localeNames, localeShort, locales, useT, type Locale } from '../i18n/ui';
 
 interface Props {
@@ -22,6 +24,9 @@ const nav = [
   { href: `/${lang}/`, label: t('nav.home'), active: section === '' },
   { href: `/${lang}/direktori`, label: t('nav.directory'), active: section === 'direktori' },
 ];
+const mapHref = `/${lang}/direktori#peta`;
+const typeHref = (ty: string) => `/${lang}/direktori?type=${ty}`;
+const currentType = Astro.url.searchParams.get('type');
 const year = new Date().getFullYear();
 ---
 <!doctype html>
@@ -46,26 +51,90 @@ const year = new Date().getFullYear();
     <link rel="manifest" href="/site.webmanifest" />
   </head>
   <body>
-    <header class:list={['site-header', { overlay: overlayHeader }]}>
+    <a class="skip-link" href="#main">Skip</a>
+    <header class:list={['site-header', { overlay: overlayHeader }]} data-header>
       <div class="container bar">
         <a class="brand" href={`/${lang}/`} aria-label="Saudinusa">
           <Logo size={44} />
           <span class="wordmark">SAUDI<span>NUSA</span></span>
         </a>
+
         <nav class="main-nav" aria-label="Menu">
-          {nav.map((n) => (
-            <a href={n.href} aria-current={n.active ? 'page' : undefined}>{n.label}</a>
-          ))}
+          <a href={nav[0].href} aria-current={nav[0].active ? 'page' : undefined}>{nav[0].label}</a>
+          <details class="dd" data-dd>
+            <summary>{t('nav.explore')}<Icon name="chevron" size={16} class="chev" /></summary>
+            <div class="dd-panel mega">
+              <div class="mega-grid">
+                {listingTypes.map((ty) => (
+                  <a class={`mega-item t-${ty}`} href={typeHref(ty)}>
+                    <span class="mega-ic"><Icon name={ty} size={20} /></span>
+                    <span><b>{t(`type.${ty}`)}</b><small>{t(`typeDesc.${ty}`)}</small></span>
+                  </a>
+                ))}
+              </div>
+              <a class="mega-foot" href={mapHref}><Icon name="map" size={18} />{t('nav.allOnMap')}<Icon name="arrow" size={16} class="flip" /></a>
+            </div>
+          </details>
+          <a href={nav[1].href} aria-current={nav[1].active ? 'page' : undefined}>{nav[1].label}</a>
         </nav>
-        <div class="langs" role="group" aria-label={t('footer.language')}>
-          {locales.map((l) => (
-            <a href={altHref(l)} aria-current={l === lang ? 'true' : undefined} lang={l} hreflang={l} title={localeNames[l]}>{localeShort[l]}</a>
-          ))}
+
+        <div class="actions">
+          <details class="dd lang-dd" data-dd>
+            <summary aria-label={t('footer.language')}><Icon name="globe" size={18} /><span>{localeShort[lang]}</span><Icon name="chevron" size={14} class="chev" /></summary>
+            <div class="dd-panel lang-panel">
+              {locales.map((l) => (
+                <a href={altHref(l)} lang={l} hreflang={l} aria-current={l === lang ? 'true' : undefined}>
+                  {localeNames[l]}{l === lang && <Icon name="check" size={16} />}
+                </a>
+              ))}
+            </div>
+          </details>
+          <a class="btn btn-primary cta" href={mapHref}><Icon name="map" />{t('nav.map')}</a>
+          <button class="menu-btn" type="button" aria-haspopup="dialog" aria-controls="nav-drawer" data-open-drawer>
+            <Icon name="menu" size={22} /><span class="sr-only">{t('nav.menu')}</span>
+          </button>
         </div>
       </div>
     </header>
 
-    <main><slot /></main>
+    <dialog id="nav-drawer" class="drawer" aria-label={t('nav.menu')}>
+      <div class="drawer-head">
+        <a class="brand" href={`/${lang}/`} aria-label="Saudinusa">
+          <Logo size={40} />
+          <span class="wordmark">SAUDI<span>NUSA</span></span>
+        </a>
+        <button class="icon-btn" type="button" data-close-drawer aria-label={t('nav.close')}><Icon name="close" size={22} /></button>
+      </div>
+      <nav class="drawer-nav" aria-label="Menu">
+        <a href={nav[0].href} aria-current={nav[0].active ? 'page' : undefined}><Icon name="home" size={20} />{nav[0].label}</a>
+        <a href={nav[1].href} aria-current={nav[1].active && !currentType ? 'page' : undefined}><Icon name="layers" size={20} />{nav[1].label}</a>
+        <a href={mapHref}><Icon name="map" size={20} />{t('nav.map')}</a>
+      </nav>
+      <p class="drawer-label">{t('nav.categories')}</p>
+      <nav class="drawer-cats" aria-label={t('nav.categories')}>
+        {listingTypes.map((ty) => (
+          <a class={`t-${ty}`} href={typeHref(ty)} aria-current={currentType === ty ? 'page' : undefined}>
+            <span class="mega-ic"><Icon name={ty} size={18} /></span>{t(`type.${ty}`)}
+          </a>
+        ))}
+      </nav>
+      <p class="drawer-label">{t('footer.language')}</p>
+      <div class="drawer-langs" role="group" aria-label={t('footer.language')}>
+        {locales.map((l) => (
+          <a href={altHref(l)} lang={l} hreflang={l} aria-current={l === lang ? 'true' : undefined}>{localeNames[l]}</a>
+        ))}
+      </div>
+      <a class="btn btn-primary drawer-cta" href={mapHref}><Icon name="map" />{t('nav.allOnMap')}</a>
+    </dialog>
+
+    <nav class="tabbar" aria-label="Menu">
+      <a href={nav[0].href} aria-current={nav[0].active ? 'page' : undefined}><Icon name="home" size={22} /><span>{nav[0].label}</span></a>
+      <a href={nav[1].href} aria-current={nav[1].active ? 'page' : undefined}><Icon name="layers" size={22} /><span>{nav[1].label}</span></a>
+      <a href={mapHref}><Icon name="map" size={22} /><span>{t('nav.map')}</span></a>
+      <button type="button" data-open-drawer aria-haspopup="dialog" aria-controls="nav-drawer"><Icon name="menu" size={22} /><span>{t('nav.menu')}</span></button>
+    </nav>
+
+    <main id="main"><slot /></main>
 
     <footer class="site-footer">
       <div class="container footer-grid">
@@ -94,60 +163,181 @@ const year = new Date().getFullYear();
         <span class="stripe" aria-hidden="true"><i></i><i></i><i></i></span>
       </div>
     </footer>
+    <script>
+      const drawer = document.getElementById('nav-drawer') as HTMLDialogElement | null;
+      const openers = document.querySelectorAll<HTMLElement>('[data-open-drawer]');
+      openers.forEach((b) => b.addEventListener('click', () => { drawer?.showModal(); openers.forEach((o) => o.setAttribute('aria-expanded', 'true')); }));
+      drawer?.addEventListener('close', () => openers.forEach((o) => o.setAttribute('aria-expanded', 'false')));
+      drawer?.querySelector('[data-close-drawer]')?.addEventListener('click', () => drawer.close());
+      drawer?.addEventListener('click', (e) => { if (e.target === drawer) drawer.close(); });
+      drawer?.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => drawer.close()));
+      matchMedia('(min-width: 1024px)').addEventListener('change', (m) => { if (m.matches) drawer?.close(); });
+
+      const dds = document.querySelectorAll<HTMLDetailsElement>('[data-dd]');
+      dds.forEach((d) => d.addEventListener('toggle', () => { if (d.open) dds.forEach((o) => { if (o !== d) o.open = false; }); }));
+      document.addEventListener('click', (e) => dds.forEach((d) => { if (d.open && !d.contains(e.target as Node)) d.open = false; }));
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        dds.forEach((d) => { if (d.open) { d.open = false; d.querySelector('summary')?.focus(); } });
+      });
+      const header = document.querySelector('[data-header]');
+      const onScroll = () => header?.classList.toggle('scrolled', scrollY > 8);
+      addEventListener('scroll', onScroll, { passive: true }); onScroll();
+    </script>
   </body>
 </html>
 
 <style>
+  .skip-link { position: absolute; inset-inline-start: 1rem; top: -100px; z-index: 100; background: var(--emerald-700); color: #fff; padding: .6rem 1rem; border-radius: 8px; }
+  .skip-link:focus { top: 1rem; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
   .site-header {
     position: sticky; top: 0; z-index: 50;
-    background: rgb(252 250 245 / 85%);
+    background: rgb(252 250 245 / 88%);
     backdrop-filter: saturate(1.4) blur(12px);
     -webkit-backdrop-filter: saturate(1.4) blur(12px);
     border-bottom: 1px solid var(--line);
+    transition: background-color .2s ease, box-shadow .2s ease;
   }
-  .site-header.overlay { position: absolute; inset-inline: 0; background: transparent; border-bottom-color: rgb(255 255 255 / 12%); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .bar { display: flex; align-items: center; gap: 1rem 2rem; min-height: 72px; }
+  .site-header.scrolled { box-shadow: 0 6px 24px -14px rgb(19 32 27 / 30%); }
+  .site-header.overlay { position: absolute; inset-inline: 0; background: transparent; border-bottom-color: rgb(255 255 255 / 12%); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+  .bar { display: flex; align-items: center; gap: 1.5rem; height: 76px; }
 
-  .brand { display: inline-flex; align-items: center; gap: .6rem; text-decoration: none; }
+  .brand { display: inline-flex; align-items: center; gap: .6rem; text-decoration: none; flex-shrink: 0; }
   .brand :global(img) { display: block; height: 44px; width: auto; }
-  .site-footer .brand :global(img) { height: 52px; }
-  .wordmark { font-family: var(--font); font-weight: 800; font-size: 1.25rem; letter-spacing: 0; color: #0b5d2a; }
+  .wordmark { font-family: var(--font); font-weight: 800; font-size: 1.22rem; letter-spacing: 0; color: #0b5d2a; white-space: nowrap; }
   .wordmark span { color: #e0a100; }
   .overlay .wordmark { color: #fff; }
   .overlay .wordmark span { color: #f5b700; }
 
-  .main-nav { display: flex; gap: .25rem; }
-  .main-nav a {
-    position: relative; padding: .5rem .85rem; border-radius: 999px;
+  /* Menu desktop */
+  .main-nav { display: flex; align-items: center; gap: .25rem; margin-inline: auto; }
+  .main-nav > a, .dd > summary {
+    display: inline-flex; align-items: center; gap: .3rem;
+    padding: .55rem .95rem; border-radius: 999px; cursor: pointer;
     text-decoration: none; color: var(--ink); font-weight: 600; font-size: .95rem;
     transition: background-color .15s ease, color .15s ease;
   }
-  .main-nav a:hover { background: var(--sand-200); }
-  .main-nav a[aria-current] { color: var(--emerald-700); background: var(--emerald-50); }
-  .overlay .main-nav a { color: rgb(255 255 255 / 85%); }
-  .overlay .main-nav a:hover { background: rgb(255 255 255 / 10%); color: #fff; }
-  .overlay .main-nav a[aria-current] { color: #fff; background: rgb(255 255 255 / 14%); }
+  .main-nav > a:hover, .dd > summary:hover { background: var(--sand-200); }
+  .main-nav > a[aria-current] { color: var(--emerald-700); background: var(--emerald-50); }
+  .overlay .main-nav > a, .overlay .dd > summary { color: rgb(255 255 255 / 88%); }
+  .overlay .main-nav > a:hover, .overlay .dd > summary:hover { background: rgb(255 255 255 / 10%); color: #fff; }
+  .overlay .main-nav > a[aria-current] { color: #fff; background: rgb(255 255 255 / 14%); }
 
-  .langs {
-    margin-inline-start: auto; display: flex; padding: 3px; gap: 2px;
-    border: 1px solid var(--line); border-radius: 999px; background: var(--white);
+  .dd { position: relative; }
+  .dd > summary { list-style: none; }
+  .dd > summary::-webkit-details-marker { display: none; }
+  .dd :global(.chev) { transition: transform .2s ease; opacity: .7; }
+  .dd[open] :global(.chev) { transform: rotate(180deg); }
+  .dd[open] > summary { background: var(--sand-200); }
+  .overlay .dd[open] > summary { background: rgb(255 255 255 / 14%); color: #fff; }
+  .dd-panel {
+    position: absolute; top: calc(100% + 10px); z-index: 60;
+    background: var(--white); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 18px; box-shadow: var(--shadow-lg); padding: .6rem;
+    animation: dd-in .16s ease-out;
   }
-  .langs a {
-    padding: .3rem .7rem; border-radius: 999px; font-size: .8rem; font-weight: 700;
-    color: var(--muted); text-decoration: none; line-height: 1.4;
-  }
-  .langs a[lang='ar'] { font-family: var(--font-ar); }
-  .langs a:hover { color: var(--ink); }
-  .langs a[aria-current] { background: var(--emerald-700); color: #fff; }
-  .overlay .langs { background: rgb(255 255 255 / 8%); border-color: rgb(255 255 255 / 18%); }
-  .overlay .langs a { color: rgb(255 255 255 / 75%); }
-  .overlay .langs a:hover { color: #fff; }
-  .overlay .langs a[aria-current] { background: var(--gold-500); color: var(--emerald-950); }
+  @keyframes dd-in { from { opacity: 0; transform: translateY(-6px); } }
+  .mega { inset-inline-start: 50%; translate: -50% 0; width: min(640px, 92vw); padding: .75rem; }
+  :global([dir='rtl']) .mega { translate: 50% 0; }
+  .mega-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; }
+  .mega-item { display: flex; gap: .8rem; align-items: flex-start; padding: .75rem; border-radius: 12px; text-decoration: none; color: var(--ink); }
+  .mega-item:hover { background: var(--sand-100); }
+  .mega-item b { display: block; font-size: .95rem; }
+  .mega-item small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.45; margin-top: .15rem; }
+  .mega-ic { flex-shrink: 0; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--emerald-50); color: var(--emerald-700); }
+  .t-heritage_site .mega-ic { background: #fbf1e3; color: #a3580f; }
+  .t-community .mega-ic { background: #e9effb; color: #2d5bb5; }
+  .t-edu_tourism .mega-ic { background: #f3ecfa; color: #7a3fb0; }
+  .t-trade_partner .mega-ic { background: var(--red-50); color: var(--red-700); }
+  .mega-foot { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; padding: .8rem .9rem; border-radius: 12px; background: var(--emerald-50); color: var(--emerald-800); font-weight: 700; font-size: .9rem; text-decoration: none; }
+  .mega-foot :global(svg:last-child) { margin-inline-start: auto; }
+  .mega-foot:hover { background: var(--emerald-100); }
+  :global([dir='rtl']) .flip { transform: scaleX(-1); }
 
-  @media (max-width: 640px) {
-    .bar { flex-wrap: wrap; gap: .25rem 1rem; padding-block: .6rem; min-height: 0; }
-    .wordmark { font-size: 1.15rem; }
-    .main-nav { order: 3; width: 100%; margin-inline: -.85rem; }
+  .actions { display: flex; align-items: center; gap: .6rem; margin-inline-start: auto; }
+  .main-nav + .actions { margin-inline-start: 0; }
+  .lang-dd > summary { padding: .5rem .75rem; border: 1px solid var(--line); background: var(--white); font-size: .85rem; gap: .4rem; }
+  .overlay .lang-dd > summary { background: rgb(255 255 255 / 8%); border-color: rgb(255 255 255 / 20%); }
+  .lang-panel { inset-inline-end: 0; min-width: 210px; display: grid; gap: 2px; }
+  .lang-panel a { display: flex; justify-content: space-between; align-items: center; padding: .65rem .8rem; border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: .92rem; }
+  .lang-panel a:hover { background: var(--sand-100); }
+  .lang-panel a[aria-current] { color: var(--emerald-700); background: var(--emerald-50); }
+  .lang-panel a[lang='ar'] { font-family: var(--font-ar); }
+  .cta { padding: .62rem 1.1rem; font-size: .9rem; }
+
+  .menu-btn, .icon-btn {
+    display: none; place-items: center; width: 44px; height: 44px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer;
+  }
+  .overlay .menu-btn { background: rgb(255 255 255 / 8%); border-color: rgb(255 255 255 / 20%); color: #fff; }
+  .icon-btn { display: grid; }
+
+  /* Tablet & HP: menu di laci */
+  @media (max-width: 1023px) {
+    .main-nav, .cta { display: none; }
+    .main-nav + .actions { margin-inline-start: auto; }
+    .menu-btn { display: grid; }
+    .bar { gap: .75rem; height: 68px; }
+  }
+  @media (max-width: 767px) {
+    .menu-btn { display: none; }
+    .brand :global(img) { height: 38px; }
+    .wordmark { font-size: 1.08rem; }
+  }
+  @media (max-width: 359px) { .wordmark { display: none; } }
+
+  .drawer {
+    margin: 0; margin-inline-start: auto; height: 100dvh; max-height: 100dvh;
+    width: min(380px, 100vw); max-width: 100vw; padding: 1rem 1.25rem 2rem;
+    border: 0; background: var(--sand-50); color: var(--ink); overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+  }
+  .drawer[open] { display: flex; flex-direction: column; animation: drawer-in .22s ease-out; }
+  @keyframes drawer-in { from { transform: translateX(30px); opacity: 0; } }
+  :global([dir='rtl']) .drawer[open] { animation-name: drawer-in-rtl; }
+  @keyframes drawer-in-rtl { from { transform: translateX(-30px); opacity: 0; } }
+  .drawer::backdrop { background: rgb(4 42 32 / 45%); backdrop-filter: blur(3px); }
+  .drawer-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+  .drawer-head .brand :global(img) { height: 40px; }
+  .drawer-nav { display: grid; gap: .25rem; margin-top: 1rem; }
+  .drawer-nav a, .drawer-cats a {
+    display: flex; align-items: center; gap: .8rem; padding: .8rem .85rem; border-radius: 12px;
+    color: var(--ink); text-decoration: none; font-weight: 600; font-size: 1.02rem;
+  }
+  .drawer-nav a:hover, .drawer-cats a:hover { background: var(--sand-200); }
+  .drawer-nav a[aria-current], .drawer-cats a[aria-current] { background: var(--emerald-50); color: var(--emerald-700); }
+  .drawer-label { margin: 1.25rem .85rem .4rem; font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  :lang(ar) .drawer-label { letter-spacing: 0; }
+  .drawer-cats { display: grid; gap: .15rem; }
+  .drawer-cats a { font-size: .96rem; padding-block: .55rem; }
+  .drawer-cats .mega-ic { width: 34px; height: 34px; }
+  .drawer-langs { display: flex; gap: .4rem; flex-wrap: wrap; padding-inline: .5rem; }
+  .drawer-langs a { flex: 1; text-align: center; padding: .6rem .5rem; border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: var(--ink); text-decoration: none; font-weight: 600; font-size: .85rem; white-space: nowrap; }
+  .drawer-langs a[lang='ar'] { font-family: var(--font-ar); }
+  .drawer-langs a[aria-current] { background: var(--emerald-700); border-color: var(--emerald-700); color: #fff; }
+  .drawer-cta { margin-top: auto; justify-content: center; }
+  .drawer-langs + .drawer-cta { margin-top: 1.75rem; }
+
+  /* Tab bar bawah (HP) */
+  .tabbar { display: none; }
+  @media (max-width: 767px) {
+    .tabbar {
+      position: fixed; inset-inline: 0; bottom: 0; z-index: 55;
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom));
+      background: rgb(255 255 255 / 94%); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--line); box-shadow: 0 -8px 24px -16px rgb(19 32 27 / 30%);
+    }
+    .tabbar a, .tabbar button {
+      display: flex; flex-direction: column; align-items: center; gap: .2rem;
+      padding: .45rem .25rem; border: 0; background: none; border-radius: 12px; cursor: pointer;
+      color: var(--muted); text-decoration: none; font: inherit; font-size: .72rem; font-weight: 600;
+    }
+    .tabbar [aria-current] { color: var(--emerald-700); }
+    .tabbar [aria-current] :global(svg) { background: var(--emerald-50); border-radius: 999px; padding: 3px 14px; box-sizing: content-box; }
+    :global(body) { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   }
 
   .site-footer { background: var(--emerald-950); color: rgb(255 255 255 / 72%); margin-top: 0; position: relative; overflow: hidden; }
