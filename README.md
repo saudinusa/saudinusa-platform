@@ -13,7 +13,7 @@ Platform digital yang menghubungkan direktori, peta, dokumentasi warisan budaya,
 
 ```bash
 npm install
-cp .env.example .env   # isi PUBLIC_SUPABASE_PUBLISHABLE_KEY
+cp .env.example .env
 npm run dev            # http://localhost:4321
 ```
 
@@ -37,7 +37,7 @@ npx wrangler login
 npm run deploy
 ```
 
-Variabel `PUBLIC_SUPABASE_URL` dan `PUBLIC_SUPABASE_PUBLISHABLE_KEY` dibaca saat build.
+Variabel Supabase dibaca saat build dari `.env.production` (kunci publishable, aman dipublikasikan).
 
 ## Struktur
 

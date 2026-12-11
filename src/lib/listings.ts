@@ -36,12 +36,12 @@ const sample: Listing[] = [
     summary: { id: 'Mencari pemasok rempah dan makanan olahan halal.', en: 'Seeking halal spice and processed food suppliers.' } },
 ];
 
+const filterSample = (f: { type?: ListingType; country?: 'ID' | 'SA' }) =>
+  sample.filter((s) => (!f.type || s.type === f.type) && (!f.country || s.country === f.country));
+
 export async function getListings(filter: { type?: ListingType; country?: 'ID' | 'SA' } = {}) {
   if (!supabase) {
-    return {
-      isSample: true,
-      items: sample.filter((s) => (!filter.type || s.type === filter.type) && (!filter.country || s.country === filter.country)),
-    };
+    return { isSample: true, items: filterSample(filter) };
   }
   let q = supabase
     .from('listings_public')
@@ -50,7 +50,13 @@ export async function getListings(filter: { type?: ListingType; country?: 'ID' |
     .limit(500);
   if (filter.type) q = q.eq('type', filter.type);
   if (filter.country) q = q.eq('country', filter.country);
-  const { data, error } = await q;
-  if (error) throw error;
-  return { isSample: false, items: (data ?? []) as Listing[] };
+  try {
+    const { data, error } = await q;
+    if (error) throw error;
+    return { isSample: false, items: (data ?? []) as Listing[] };
+  } catch (err) {
+    // Database tidak terjangkau: tampilkan data contoh agar halaman tetap jalan.
+    console.error('getListings gagal', err);
+    return { isSample: true, items: filterSample(filter) };
+  }
 }
