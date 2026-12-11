@@ -36,14 +36,21 @@ const year = new Date().getFullYear();
     <meta property="og:description" content={description ?? t('home.intro')} />
     <meta property="og:locale" content={lang} />
     {locales.map((l) => <link rel="alternate" hreflang={l} href={new URL(`/${l}/${rest}`, Astro.site)} />)}
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:image" content={new URL('/og-image.png', Astro.site)} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
   </head>
   <body>
     <header class:list={['site-header', { overlay: overlayHeader }]}>
       <div class="container bar">
         <a class="brand" href={`/${lang}/`} aria-label="Saudinusa">
-          <Logo size={36} />
-          <span class="wordmark">Saudi<span>nusa</span></span>
+          <Logo size={44} />
+          <span class="wordmark">SAUDI<span>NUSA</span></span>
         </a>
         <nav class="main-nav" aria-label="Menu">
           {nav.map((n) => (
@@ -64,8 +71,8 @@ const year = new Date().getFullYear();
       <div class="container footer-grid">
         <div class="footer-brand">
           <a class="brand" href={`/${lang}/`}>
-            <Logo size={36} />
-            <span class="wordmark">Saudi<span>nusa</span></span>
+            <Logo size={44} />
+            <span class="wordmark">SAUDI<span>NUSA</span></span>
           </a>
           <p>{t('footer.about')}</p>
         </div>
@@ -102,10 +109,12 @@ const year = new Date().getFullYear();
   .bar { display: flex; align-items: center; gap: 1rem 2rem; min-height: 72px; }
 
   .brand { display: inline-flex; align-items: center; gap: .6rem; text-decoration: none; }
-  .wordmark { font-family: var(--font); font-weight: 800; font-size: 1.3rem; letter-spacing: -0.03em; color: var(--emerald-900); }
-  .wordmark span { color: var(--red); }
+  .brand :global(img) { display: block; height: 44px; width: auto; }
+  .site-footer .brand :global(img) { height: 52px; }
+  .wordmark { font-family: var(--font); font-weight: 800; font-size: 1.25rem; letter-spacing: 0; color: #0b5d2a; }
+  .wordmark span { color: #e0a100; }
   .overlay .wordmark { color: #fff; }
-  .overlay .wordmark span { color: var(--gold-500); }
+  .overlay .wordmark span { color: #f5b700; }
 
   .main-nav { display: flex; gap: .25rem; }
   .main-nav a {
@@ -147,7 +156,7 @@ const year = new Date().getFullYear();
   @media (max-width: 760px) { .footer-grid { grid-template-columns: 1fr 1fr; } .footer-brand { grid-column: 1 / -1; } }
   .footer-brand p { margin-top: 1rem; max-width: 26rem; font-size: .92rem; line-height: 1.7; }
   .site-footer .wordmark { color: #fff; }
-  .site-footer .wordmark span { color: var(--gold-500); }
+  .site-footer .wordmark span { color: #f5b700; }
   .site-footer h3 { color: #fff; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 1rem; }
   :lang(ar) .site-footer h3 { letter-spacing: 0; font-size: .9rem; }
   .site-footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
