@@ -4,6 +4,11 @@ import { supabase } from './supabase';
 export const listingTypes = ['umkm', 'heritage_site', 'community', 'edu_tourism', 'trade_partner'] as const;
 export type ListingType = (typeof listingTypes)[number];
 
+/** Warna per jenis entri; sama dengan kelas .t-* di global.css. */
+export const typeColors: Record<ListingType, string> = {
+  umkm: '#0b6e4f', heritage_site: '#a35a17', community: '#1f5fa8', edu_tourism: '#7a3fa0', trade_partner: '#c8102e',
+};
+
 export interface Listing {
   id: string;
   slug: string;

@@ -1,16 +1,28 @@
 ---
-import { isRtl, localeNames, locales, useT, type Locale } from '../i18n/ui';
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/noto-kufi-arabic';
+import '../styles/global.css';
+import Logo from '../components/Logo.astro';
+import { isRtl, localeNames, localeShort, locales, useT, type Locale } from '../i18n/ui';
 
 interface Props {
   lang: Locale;
   title?: string;
   description?: string;
+  /** Header transparan di atas hero gelap (beranda). */
+  overlayHeader?: boolean;
 }
-const { lang, title, description } = Astro.props;
+const { lang, title, description, overlayHeader = false } = Astro.props;
 const t = useT(lang);
 const pageTitle = title ? `${title} · Saudinusa` : `Saudinusa · ${t('site.tagline')}`;
 const rest = Astro.url.pathname.split('/').slice(2).join('/');
-const altHref = (l: Locale) => `/${l}/${rest}`;
+const altHref = (l: Locale) => `/${l}/${rest}${Astro.url.search}`;
+const section = rest.split('/')[0] ?? '';
+const nav = [
+  { href: `/${lang}/`, label: t('nav.home'), active: section === '' },
+  { href: `/${lang}/direktori`, label: t('nav.directory'), active: section === 'direktori' },
+];
+const year = new Date().getFullYear();
 ---
 <!doctype html>
 <html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'}>
@@ -19,46 +31,135 @@ const altHref = (l: Locale) => `/${l}/${rest}`;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={description ?? t('home.intro')} />
+    <meta name="theme-color" content="#063d2e" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description ?? t('home.intro')} />
     <meta property="og:locale" content={lang} />
-    {locales.map((l) => <link rel="alternate" hreflang={l} href={new URL(altHref(l), Astro.site)} />)}
+    {locales.map((l) => <link rel="alternate" hreflang={l} href={new URL(`/${l}/${rest}`, Astro.site)} />)}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <header>
-      <a class="brand" href={`/${lang}/`}>Saudi<span>nusa</span></a>
-      <nav>
-        <a href={`/${lang}/`}>{t('nav.home')}</a>
-        <a href={`/${lang}/direktori`}>{t('nav.directory')}</a>
-      </nav>
-      <div class="langs">
-        {locales.map((l) => (
-          <a href={altHref(l)} aria-current={l === lang ? 'true' : undefined} lang={l}>{localeNames[l]}</a>
-        ))}
+    <header class:list={['site-header', { overlay: overlayHeader }]}>
+      <div class="container bar">
+        <a class="brand" href={`/${lang}/`} aria-label="Saudinusa">
+          <Logo size={36} />
+          <span class="wordmark">Saudi<span>nusa</span></span>
+        </a>
+        <nav class="main-nav" aria-label="Menu">
+          {nav.map((n) => (
+            <a href={n.href} aria-current={n.active ? 'page' : undefined}>{n.label}</a>
+          ))}
+        </nav>
+        <div class="langs" role="group" aria-label={t('footer.language')}>
+          {locales.map((l) => (
+            <a href={altHref(l)} aria-current={l === lang ? 'true' : undefined} lang={l} hreflang={l} title={localeNames[l]}>{localeShort[l]}</a>
+          ))}
+        </div>
       </div>
     </header>
+
     <main><slot /></main>
-    <footer>© {new Date().getFullYear()} Saudinusa</footer>
+
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href={`/${lang}/`}>
+            <Logo size={36} />
+            <span class="wordmark">Saudi<span>nusa</span></span>
+          </a>
+          <p>{t('footer.about')}</p>
+        </div>
+        <div>
+          <h3>{t('footer.explore')}</h3>
+          <ul>
+            {nav.map((n) => <li><a href={n.href}>{n.label}</a></li>)}
+          </ul>
+        </div>
+        <div>
+          <h3>{t('footer.language')}</h3>
+          <ul>
+            {locales.map((l) => <li><a href={altHref(l)} lang={l} hreflang={l}>{localeNames[l]}</a></li>)}
+          </ul>
+        </div>
+      </div>
+      <div class="container footer-bottom">
+        <span>© {year} Saudinusa. {t('footer.rights')}</span>
+        <span class="stripe" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+    </footer>
   </body>
 </html>
 
-<style is:global>
-  :root {
-    --green: #0b6e4f; --red: #c8102e; --ink: #1d2327; --muted: #5f6b73; --bg: #fafaf7; --line: #e3e3dc;
-    font-family: system-ui, 'Segoe UI', 'Noto Sans', 'Noto Sans Arabic', sans-serif;
-    color: var(--ink); background: var(--bg);
+<style>
+  .site-header {
+    position: sticky; top: 0; z-index: 50;
+    background: rgb(252 250 245 / 85%);
+    backdrop-filter: saturate(1.4) blur(12px);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    border-bottom: 1px solid var(--line);
   }
-  body { margin: 0; }
-  a { color: var(--green); }
-  header { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); background: #fff; }
-  .brand { font-weight: 800; font-size: 1.3rem; text-decoration: none; color: var(--green); }
-  .brand span { color: var(--red); }
-  nav { display: flex; gap: 1rem; }
-  nav a { text-decoration: none; color: var(--ink); }
-  .langs { margin-inline-start: auto; display: flex; gap: .75rem; font-size: .9rem; }
-  .langs a { color: var(--muted); text-decoration: none; }
-  .langs a[aria-current] { color: var(--ink); font-weight: 600; }
-  main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
-  footer { text-align: center; color: var(--muted); padding: 2rem; font-size: .85rem; }
+  .site-header.overlay { position: absolute; inset-inline: 0; background: transparent; border-bottom-color: rgb(255 255 255 / 12%); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .bar { display: flex; align-items: center; gap: 1rem 2rem; min-height: 72px; }
+
+  .brand { display: inline-flex; align-items: center; gap: .6rem; text-decoration: none; }
+  .wordmark { font-family: var(--font); font-weight: 800; font-size: 1.3rem; letter-spacing: -0.03em; color: var(--emerald-900); }
+  .wordmark span { color: var(--red); }
+  .overlay .wordmark { color: #fff; }
+  .overlay .wordmark span { color: var(--gold-500); }
+
+  .main-nav { display: flex; gap: .25rem; }
+  .main-nav a {
+    position: relative; padding: .5rem .85rem; border-radius: 999px;
+    text-decoration: none; color: var(--ink); font-weight: 600; font-size: .95rem;
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .main-nav a:hover { background: var(--sand-200); }
+  .main-nav a[aria-current] { color: var(--emerald-700); background: var(--emerald-50); }
+  .overlay .main-nav a { color: rgb(255 255 255 / 85%); }
+  .overlay .main-nav a:hover { background: rgb(255 255 255 / 10%); color: #fff; }
+  .overlay .main-nav a[aria-current] { color: #fff; background: rgb(255 255 255 / 14%); }
+
+  .langs {
+    margin-inline-start: auto; display: flex; padding: 3px; gap: 2px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--white);
+  }
+  .langs a {
+    padding: .3rem .7rem; border-radius: 999px; font-size: .8rem; font-weight: 700;
+    color: var(--muted); text-decoration: none; line-height: 1.4;
+  }
+  .langs a[lang='ar'] { font-family: var(--font-ar); }
+  .langs a:hover { color: var(--ink); }
+  .langs a[aria-current] { background: var(--emerald-700); color: #fff; }
+  .overlay .langs { background: rgb(255 255 255 / 8%); border-color: rgb(255 255 255 / 18%); }
+  .overlay .langs a { color: rgb(255 255 255 / 75%); }
+  .overlay .langs a:hover { color: #fff; }
+  .overlay .langs a[aria-current] { background: var(--gold-500); color: var(--emerald-950); }
+
+  @media (max-width: 640px) {
+    .bar { flex-wrap: wrap; gap: .25rem 1rem; padding-block: .6rem; min-height: 0; }
+    .wordmark { font-size: 1.15rem; }
+    .main-nav { order: 3; width: 100%; margin-inline: -.85rem; }
+  }
+
+  .site-footer { background: var(--emerald-950); color: rgb(255 255 255 / 72%); margin-top: 0; position: relative; overflow: hidden; }
+  .site-footer::before { content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .06; pointer-events: none; }
+  .footer-grid { position: relative; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 2.5rem; padding-block: 3.5rem 2.5rem; }
+  @media (max-width: 760px) { .footer-grid { grid-template-columns: 1fr 1fr; } .footer-brand { grid-column: 1 / -1; } }
+  .footer-brand p { margin-top: 1rem; max-width: 26rem; font-size: .92rem; line-height: 1.7; }
+  .site-footer .wordmark { color: #fff; }
+  .site-footer .wordmark span { color: var(--gold-500); }
+  .site-footer h3 { color: #fff; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 1rem; }
+  :lang(ar) .site-footer h3 { letter-spacing: 0; font-size: .9rem; }
+  .site-footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+  .site-footer ul a { color: rgb(255 255 255 / 72%); text-decoration: none; font-size: .93rem; }
+  .site-footer ul a:hover { color: var(--gold-200); }
+  .footer-bottom {
+    position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;
+    padding-block: 1.25rem; border-top: 1px solid rgb(255 255 255 / 10%); font-size: .82rem;
+  }
+  .stripe { display: inline-flex; gap: 4px; }
+  .stripe i { width: 18px; height: 4px; border-radius: 2px; }
+  .stripe i:nth-child(1) { background: var(--red); }
+  .stripe i:nth-child(2) { background: var(--gold-500); }
+  .stripe i:nth-child(3) { background: #1a9a6c; }
 </style>
