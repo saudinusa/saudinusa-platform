@@ -1,0 +1,64 @@
+---
+import { isRtl, localeNames, locales, useT, type Locale } from '../i18n/ui';
+
+interface Props {
+  lang: Locale;
+  title?: string;
+  description?: string;
+}
+const { lang, title, description } = Astro.props;
+const t = useT(lang);
+const pageTitle = title ? `${title} · Saudinusa` : `Saudinusa · ${t('site.tagline')}`;
+const rest = Astro.url.pathname.split('/').slice(2).join('/');
+const altHref = (l: Locale) => `/${l}/${rest}`;
+---
+<!doctype html>
+<html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description ?? t('home.intro')} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description ?? t('home.intro')} />
+    <meta property="og:locale" content={lang} />
+    {locales.map((l) => <link rel="alternate" hreflang={l} href={new URL(altHref(l), Astro.site)} />)}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href={`/${lang}/`}>Saudi<span>nusa</span></a>
+      <nav>
+        <a href={`/${lang}/`}>{t('nav.home')}</a>
+        <a href={`/${lang}/direktori`}>{t('nav.directory')}</a>
+      </nav>
+      <div class="langs">
+        {locales.map((l) => (
+          <a href={altHref(l)} aria-current={l === lang ? 'true' : undefined} lang={l}>{localeNames[l]}</a>
+        ))}
+      </div>
+    </header>
+    <main><slot /></main>
+    <footer>© {new Date().getFullYear()} Saudinusa</footer>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --green: #0b6e4f; --red: #c8102e; --ink: #1d2327; --muted: #5f6b73; --bg: #fafaf7; --line: #e3e3dc;
+    font-family: system-ui, 'Segoe UI', 'Noto Sans', 'Noto Sans Arabic', sans-serif;
+    color: var(--ink); background: var(--bg);
+  }
+  body { margin: 0; }
+  a { color: var(--green); }
+  header { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); background: #fff; }
+  .brand { font-weight: 800; font-size: 1.3rem; text-decoration: none; color: var(--green); }
+  .brand span { color: var(--red); }
+  nav { display: flex; gap: 1rem; }
+  nav a { text-decoration: none; color: var(--ink); }
+  .langs { margin-inline-start: auto; display: flex; gap: .75rem; font-size: .9rem; }
+  .langs a { color: var(--muted); text-decoration: none; }
+  .langs a[aria-current] { color: var(--ink); font-weight: 600; }
+  main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
+  footer { text-align: center; color: var(--muted); padding: 2rem; font-size: .85rem; }
+</style>

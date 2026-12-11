@@ -1,0 +1,6 @@
+---
+import { defaultLocale, isLocale } from '../i18n/ui';
+// Arahkan ke bahasa yang cocok dengan browser, default Bahasa Indonesia.
+const preferred = Astro.preferredLocale;
+return Astro.redirect(`/${isLocale(preferred) ? preferred : defaultLocale}/`, 302);
+---

@@ -1,0 +1,70 @@
+---
+import Base from '../../layouts/Base.astro';
+import ListingsMap from '../../components/ListingsMap';
+import { isLocale, useT } from '../../i18n/ui';
+import { getListings, listingTypes, pick, type ListingType } from '../../lib/listings';
+
+const { lang } = Astro.params;
+if (!isLocale(lang)) return new Response(null, { status: 404 });
+const t = useT(lang);
+
+const qType = Astro.url.searchParams.get('type');
+const qCountry = Astro.url.searchParams.get('country');
+const type = (listingTypes as readonly string[]).includes(qType ?? '') ? (qType as ListingType) : undefined;
+const country = qCountry === 'ID' || qCountry === 'SA' ? qCountry : undefined;
+
+const { items, isSample } = await getListings({ type, country });
+const points = items.map((i) => ({ id: i.id, lat: i.lat, lng: i.lng, type: i.type, name: pick(i.name, lang) }));
+
+const href = (p: { type?: string; country?: string }) => {
+  const sp = new URLSearchParams();
+  if (p.type) sp.set('type', p.type);
+  if (p.country) sp.set('country', p.country);
+  const s = sp.toString();
+  return `/${lang}/direktori${s ? `?${s}` : ''}`;
+};
+---
+<Base lang={lang} title={t('dir.title')}>
+  <h1>{t('dir.title')}</h1>
+  <div class="filters">
+    <a href={href({ country })} aria-current={!type ? 'true' : undefined}>{t('dir.all')}</a>
+    {listingTypes.map((ty) => (
+      <a href={href({ type: ty, country })} aria-current={type === ty ? 'true' : undefined}>{t(`type.${ty}`)}</a>
+    ))}
+  </div>
+  <div class="filters">
+    <a href={href({ type })} aria-current={!country ? 'true' : undefined}>{t('dir.all')}</a>
+    <a href={href({ type, country: 'ID' })} aria-current={country === 'ID' ? 'true' : undefined}>{t('dir.country.ID')}</a>
+    <a href={href({ type, country: 'SA' })} aria-current={country === 'SA' ? 'true' : undefined}>{t('dir.country.SA')}</a>
+  </div>
+  {isSample && <p class="note">{t('dir.sample')}</p>}
+
+  <div class="layout">
+    <ListingsMap client:only="react" points={points} />
+    <ul class="list">
+      {items.length === 0 && <li>{t('dir.empty')}</li>}
+      {items.map((i) => (
+        <li id={`l-${i.id}`}>
+          <span class="tag">{t(`type.${i.type}`)}</span>
+          <strong>{pick(i.name, lang)}</strong>
+          <small>{[i.city, t(`dir.country.${i.country}`)].filter(Boolean).join(', ')}</small>
+          <p>{pick(i.summary, lang)}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</Base>
+
+<style>
+  .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+  .filters a { padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: var(--ink); background: #fff; font-size: .9rem; }
+  .filters a[aria-current] { background: var(--green); border-color: var(--green); color: #fff; }
+  .note { color: var(--red); font-size: .9rem; }
+  .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; margin-top: 1rem; }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .75rem; max-height: 560px; overflow: auto; }
+  .list li { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; display: flex; flex-direction: column; gap: .2rem; }
+  .list p { margin: .3rem 0 0; color: var(--muted); font-size: .9rem; }
+  .tag { font-size: .75rem; color: var(--green); font-weight: 600; text-transform: uppercase; }
+  small { color: var(--muted); }
+</style>
