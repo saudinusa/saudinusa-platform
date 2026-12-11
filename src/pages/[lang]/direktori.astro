@@ -1,8 +1,9 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
 import ListingsMap from '../../components/ListingsMap';
-import { isLocale, useT } from '../../i18n/ui';
-import { getListings, listingTypes, pick, type ListingType } from '../../lib/listings';
+import { isLocale, isRtl, useT } from '../../i18n/ui';
+import { getListings, listingTypes, pick, typeColors, type ListingType } from '../../lib/listings';
 
 const { lang } = Astro.params;
 if (!isLocale(lang)) return new Response(null, { status: 404 });
@@ -14,7 +15,17 @@ const type = (listingTypes as readonly string[]).includes(qType ?? '') ? (qType 
 const country = qCountry === 'ID' || qCountry === 'SA' ? qCountry : undefined;
 
 const { items, isSample } = await getListings({ type, country });
-const points = items.map((i) => ({ id: i.id, lat: i.lat, lng: i.lng, type: i.type, name: pick(i.name, lang) }));
+const place = (i: (typeof items)[number]) => [i.city, t(`dir.country.${i.country}`)].filter(Boolean).join(', ');
+const points = items.map((i) => ({
+  id: i.id,
+  lat: i.lat,
+  lng: i.lng,
+  type: i.type,
+  name: pick(i.name, lang),
+  color: typeColors[i.type] ?? '#333',
+  label: t(`type.${i.type}`),
+  place: place(i),
+}));
 
 const href = (p: { type?: string; country?: string }) => {
   const sp = new URLSearchParams();
@@ -24,47 +35,206 @@ const href = (p: { type?: string; country?: string }) => {
   return `/${lang}/direktori${s ? `?${s}` : ''}`;
 };
 ---
-<Base lang={lang} title={t('dir.title')}>
-  <h1>{t('dir.title')}</h1>
-  <div class="filters">
-    <a href={href({ country })} aria-current={!type ? 'true' : undefined}>{t('dir.all')}</a>
-    {listingTypes.map((ty) => (
-      <a href={href({ type: ty, country })} aria-current={type === ty ? 'true' : undefined}>{t(`type.${ty}`)}</a>
-    ))}
-  </div>
-  <div class="filters">
-    <a href={href({ type })} aria-current={!country ? 'true' : undefined}>{t('dir.all')}</a>
-    <a href={href({ type, country: 'ID' })} aria-current={country === 'ID' ? 'true' : undefined}>{t('dir.country.ID')}</a>
-    <a href={href({ type, country: 'SA' })} aria-current={country === 'SA' ? 'true' : undefined}>{t('dir.country.SA')}</a>
-  </div>
-  {isSample && <p class="note">{t('dir.sample')}</p>}
+<Base lang={lang} title={t('dir.title')} description={t('dir.sub')}>
+  <section class="page-head">
+    <div class="container">
+      <span class="eyebrow">{t('nav.directory')}</span>
+      <h1>{t('dir.title')}</h1>
+      <p>{t('dir.sub')}</p>
+    </div>
+  </section>
 
-  <div class="layout">
-    <ListingsMap client:only="react" points={points} />
-    <ul class="list">
-      {items.length === 0 && <li>{t('dir.empty')}</li>}
-      {items.map((i) => (
-        <li id={`l-${i.id}`}>
-          <span class="tag">{t(`type.${i.type}`)}</span>
-          <strong>{pick(i.name, lang)}</strong>
-          <small>{[i.city, t(`dir.country.${i.country}`)].filter(Boolean).join(', ')}</small>
-          <p>{pick(i.summary, lang)}</p>
-        </li>
-      ))}
-    </ul>
+  <div class="container">
+    <div class="toolbar">
+      <div class="filter-group" role="group" aria-label={t('dir.category')}>
+        <span class="filter-label">{t('dir.category')}</span>
+        <div class="chips">
+          <a href={href({ country })} aria-current={!type ? 'true' : undefined}>
+            <Icon name="layers" size={16} />{t('dir.all')}
+          </a>
+          {listingTypes.map((ty) => (
+            <a class={`t-${ty}`} href={href({ type: ty, country })} aria-current={type === ty ? 'true' : undefined}>
+              <Icon name={ty} size={16} />{t(`type.${ty}`)}
+            </a>
+          ))}
+        </div>
+      </div>
+      <div class="filter-group" role="group" aria-label={t('dir.country')}>
+        <span class="filter-label">{t('dir.country')}</span>
+        <div class="segmented">
+          <a href={href({ type })} aria-current={!country ? 'true' : undefined}><Icon name="globe" size={16} />{t('dir.all')}</a>
+          <a href={href({ type, country: 'ID' })} aria-current={country === 'ID' ? 'true' : undefined}><span class="flag flag-ID"></span>{t('dir.country.ID')}</a>
+          <a href={href({ type, country: 'SA' })} aria-current={country === 'SA' ? 'true' : undefined}><span class="flag flag-SA"></span>{t('dir.country.SA')}</a>
+        </div>
+      </div>
+    </div>
+
+    {isSample && (
+      <p class="note"><Icon name="info" size={18} />{t('dir.sample')}</p>
+    )}
+
+    <div class="layout">
+      <div class="map-wrap">
+        <ListingsMap client:only="react" points={points} rtl={isRtl(lang)} />
+      </div>
+
+      <div class="results">
+        <div class="results-head">
+          <span>{t('dir.results')}</span>
+          <span class="count">{items.length}</span>
+        </div>
+        <ul class="list" id="listing-list">
+          {items.length === 0 && (
+            <li class="empty">
+              <Icon name="map" size={32} />
+              <p>{t('dir.empty')}</p>
+            </li>
+          )}
+          {items.map((i) => (
+            <li id={`l-${i.id}`} class={`item t-${i.type}`} data-id={i.id}>
+              <button type="button" class="item-btn" data-focus={i.id} aria-label={`${pick(i.name, lang)}: ${t('dir.showOnMap')}`}></button>
+              <span class="type-icon"><Icon name={i.type} /></span>
+              <div class="item-body">
+                <span class="type-label">{t(`type.${i.type}`)}</span>
+                <h2>{pick(i.name, lang)}</h2>
+                <p>{pick(i.summary, lang)}</p>
+                <span class="where"><span class={`flag flag-${i.country}`}></span>{place(i)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   </div>
 </Base>
 
+<script>
+  import { FOCUS_EVENT, SELECT_EVENT } from '../../lib/mapEvents';
+
+  const list = document.getElementById('listing-list');
+  const setActive = (id: string | null) => {
+    list?.querySelectorAll<HTMLElement>('.item').forEach((li) => li.classList.toggle('is-active', li.dataset.id === id));
+  };
+
+  // Klik kartu: arahkan peta ke lokasi entri.
+  list?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-focus]');
+    if (!btn) return;
+    const id = btn.dataset.focus!;
+    setActive(id);
+    window.dispatchEvent(new CustomEvent(FOCUS_EVENT, { detail: { id } }));
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      document.querySelector('.map-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  // Klik penanda peta: sorot kartu di daftar.
+  window.addEventListener(SELECT_EVENT, (e) => {
+    const id = (e as CustomEvent<{ id: string }>).detail.id;
+    setActive(id);
+    const li = document.getElementById(`l-${id}`);
+    if (li && list) list.scrollTo({ top: li.offsetTop - list.offsetTop - 8, behavior: 'smooth' });
+  });
+
+  // Datang dari beranda dengan #l-<id>: sorot kartunya.
+  if (location.hash.startsWith('#l-')) setActive(location.hash.slice(3));
+</script>
+
 <style>
-  .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
-  .filters a { padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: var(--ink); background: #fff; font-size: .9rem; }
-  .filters a[aria-current] { background: var(--green); border-color: var(--green); color: #fff; }
-  .note { color: var(--red); font-size: .9rem; }
-  .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; margin-top: 1rem; }
-  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
-  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .75rem; max-height: 560px; overflow: auto; }
-  .list li { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; display: flex; flex-direction: column; gap: .2rem; }
-  .list p { margin: .3rem 0 0; color: var(--muted); font-size: .9rem; }
-  .tag { font-size: .75rem; color: var(--green); font-weight: 600; text-transform: uppercase; }
-  small { color: var(--muted); }
+  .page-head {
+    position: relative; overflow: hidden; padding: 3rem 0 2.5rem;
+    background: linear-gradient(180deg, var(--sand-100), var(--sand-50));
+    border-bottom: 1px solid var(--line);
+  }
+  .page-head::before {
+    content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .35; pointer-events: none;
+    mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+  }
+  [dir='rtl'] .page-head::before {
+    mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+  }
+  .page-head .container { position: relative; }
+  .page-head h1 { font-size: clamp(1.9rem, 4vw, 2.75rem); font-weight: 800; margin: .5rem 0 .6rem; color: var(--emerald-950); }
+  .page-head p { color: var(--muted); max-width: 40rem; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-end;
+    margin: -1.5rem 0 1.25rem; padding: 1.1rem 1.25rem; position: relative;
+    background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .filter-group { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+  .filter-label { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  :lang(ar) .filter-label { letter-spacing: 0; font-size: .8rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .chips a {
+    display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .85rem; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--sand-50); color: var(--ink);
+    text-decoration: none; font-size: .87rem; font-weight: 600; transition: all .15s ease;
+  }
+  .chips a svg { color: var(--type, var(--muted)); }
+  .chips a:hover { border-color: var(--type, var(--green)); background: var(--type-bg, var(--emerald-50)); }
+  .chips a[aria-current] { background: var(--type, var(--emerald-700)); border-color: var(--type, var(--emerald-700)); color: #fff; }
+  .chips a[aria-current] svg { color: #fff; }
+
+  .segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--sand-100); border: 1px solid var(--line); }
+  .segmented a {
+    display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .85rem; border-radius: 999px;
+    text-decoration: none; color: var(--muted); font-size: .87rem; font-weight: 600; white-space: nowrap;
+  }
+  @media (max-width: 480px) { .segmented { display: flex; } .segmented a { flex: 1; justify-content: center; padding-inline: .5rem; gap: .35rem; } }
+  .segmented a:hover { color: var(--ink); }
+  .segmented a[aria-current] { background: var(--white); color: var(--ink); box-shadow: var(--shadow-sm); }
+
+  .note {
+    display: flex; align-items: center; gap: .6rem; margin: 0 0 1.25rem; padding: .7rem 1rem;
+    border-radius: var(--radius-sm); background: #fdf7e4; border: 1px solid var(--gold-200); color: #6f5512; font-size: .9rem;
+  }
+  .note svg { flex: none; color: var(--gold-600); }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 1.25rem; margin-bottom: 4rem; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .map-wrap { position: sticky; top: 88px; scroll-margin-top: 88px; }
+  @media (max-width: 900px) { .map-wrap { position: static; } }
+  .map-wrap :global(.sn-map) {
+    height: min(640px, calc(100vh - 120px)); min-height: 420px;
+    border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #e9efe9;
+  }
+  @media (max-width: 900px) { .map-wrap :global(.sn-map) { height: 380px; min-height: 0; } }
+
+  .results { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+  .results-head {
+    display: flex; align-items: center; justify-content: space-between; padding: .9rem 1.1rem;
+    border-bottom: 1px solid var(--line); font-weight: 700; font-size: .9rem; background: var(--sand-50);
+  }
+  .count { min-width: 2rem; text-align: center; padding: .1rem .55rem; border-radius: 999px; background: var(--emerald-700); color: #fff; font-size: .8rem; }
+  .list { list-style: none; margin: 0; padding: .5rem; display: flex; flex-direction: column; gap: .35rem; max-height: min(590px, calc(100vh - 170px)); overflow: auto; position: relative; }
+  @media (max-width: 900px) { .list { max-height: none; } }
+
+  .item {
+    position: relative; display: flex; gap: .9rem; padding: .95rem; border-radius: 12px;
+    border: 1px solid transparent; transition: background-color .15s ease, border-color .15s ease;
+  }
+  .item:hover { background: var(--sand-50); border-color: var(--line); }
+  .item.is-active { background: var(--type-bg); border-color: var(--type); }
+  .item-btn { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; border-radius: inherit; z-index: 1; }
+  .item-body { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+  .item h2 { font-size: 1.02rem; font-weight: 700; letter-spacing: -0.01em; }
+  .item p { color: var(--muted); font-size: .88rem; line-height: 1.55; }
+  .where { display: inline-flex; align-items: center; gap: .45rem; margin-top: .3rem; font-size: .8rem; font-weight: 600; color: var(--muted); }
+  .empty { display: flex; flex-direction: column; align-items: center; gap: .75rem; padding: 3rem 1rem; color: var(--muted); text-align: center; }
+
+  /* Peta */
+  :global(.sn-marker) {
+    width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: pointer;
+    background: var(--c); border: 3px solid #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+    transition: width .15s ease, height .15s ease, box-shadow .15s ease;
+  }
+  :global(.sn-marker:hover), :global(.sn-marker.is-active) { width: 24px; height: 24px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 25%, transparent), 0 3px 8px rgb(0 0 0 / 30%); z-index: 2; }
+  :global(.maplibregl-popup-content) { border-radius: 12px; padding: .75rem .9rem; box-shadow: var(--shadow); font-family: inherit; }
+  :global(.sn-popup) { display: flex; flex-direction: column; gap: .15rem; }
+  :global(.sn-popup-type) { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  :global(.sn-popup strong) { font-size: .95rem; color: var(--ink); }
+  :global(.sn-popup small) { color: var(--muted); font-size: .8rem; }
 </style>
