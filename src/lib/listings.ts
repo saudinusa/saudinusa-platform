@@ -36,7 +36,7 @@ export interface ListingDetail extends Listing {
 }
 
 export interface Product {
-  id: string; name: I18n; description: I18n; price_min: number | null; price_max: number | null;
+  id: string; slug?: string; name: I18n; description: I18n; price_min: number | null; price_max: number | null;
   currency: string; moq: string | null; halal_certified: boolean; export_ready: boolean; image_url: string | null;
 }
 export interface EventItem { id: string; title: I18n; description: I18n; starts_at: string; ends_at: string | null; location_text: string | null }
@@ -154,7 +154,7 @@ export async function getListing(slug: string): Promise<ListingPage | null> {
     const none = { data: [] as never[], error: null };
     const [products, events, programs, related] = await Promise.all([
       listing.type === 'umkm' || listing.type === 'trade_partner'
-        ? db.from('products').select('id, name, description, price_min, price_max, currency, moq, halal_certified, export_ready, image_url')
+        ? db.from('products').select('id, slug, name, description, price_min, price_max, currency, moq, halal_certified, export_ready, image_url')
             .eq('listing_id', listing.id).order('created_at').limit(24)
         : none,
       listing.type === 'community' || listing.type === 'heritage_site'

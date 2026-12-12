@@ -7,6 +7,7 @@ import Icon from '../components/Icon.astro';
 import Wordmark from '../components/Wordmark.astro';
 import { listingTypes } from '../lib/listings';
 import { isRtl, localeNames, localeShort, locales, useT, type Locale } from '../i18n/ui';
+import { useUmkmT } from '../i18n/umkm';
 
 interface Props {
   lang: Locale;
@@ -24,6 +25,7 @@ const section = rest.split('/')[0] ?? '';
 const nav = [
   { href: `/${lang}/`, label: t('nav.home'), active: section === '' },
   { href: `/${lang}/direktori`, label: t('nav.directory'), active: section === 'direktori' },
+  { href: `/${lang}/umkm`, label: useUmkmT(lang)('nav.umkm'), active: section === 'umkm' },
 ];
 const mapHref = `/${lang}/direktori#peta`;
 // Jenis yang punya halaman modul sendiri; sisanya ke direktori tersaring.
@@ -79,6 +81,7 @@ const year = new Date().getFullYear();
             </div>
           </details>
           <a href={nav[1].href} aria-current={nav[1].active ? 'page' : undefined}>{nav[1].label}</a>
+          <a href={nav[2].href} aria-current={nav[2].active ? 'page' : undefined}>{nav[2].label}</a>
         </nav>
 
         <div class="actions">
@@ -111,6 +114,7 @@ const year = new Date().getFullYear();
       <nav class="drawer-nav" aria-label="Menu">
         <a href={nav[0].href} aria-current={nav[0].active ? 'page' : undefined}><Icon name="home" size={20} />{nav[0].label}</a>
         <a href={nav[1].href} aria-current={nav[1].active && !currentType ? 'page' : undefined}><Icon name="layers" size={20} />{nav[1].label}</a>
+        <a href={nav[2].href} aria-current={nav[2].active ? 'page' : undefined}><Icon name="umkm" size={20} />{nav[2].label}</a>
         <a href={mapHref}><Icon name="map" size={20} />{t('nav.map')}</a>
       </nav>
       <p class="drawer-label">{t('nav.categories')}</p>
