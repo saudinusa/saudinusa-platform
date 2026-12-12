@@ -27,7 +27,8 @@ const nav = [
   { href: `/${lang}/direktori`, label: t('nav.directory'), active: section === 'direktori' },
   { href: `/${lang}/umkm`, label: useUmkmT(lang)('nav.umkm'), active: section === 'umkm' },
 ];
-const mapHref = `/${lang}/direktori#peta`;
+const mapHref = `/${lang}/peta`;
+const mapActive = section === 'peta' ? 'page' : undefined;
 // Jenis yang punya halaman modul sendiri; sisanya ke direktori tersaring.
 const moduleHref: Partial<Record<string, string>> = { edu_tourism: 'wisata-edukasi' };
 const typeHref = (ty: string) => (moduleHref[ty] ? `/${lang}/${moduleHref[ty]}` : `/${lang}/direktori?type=${ty}`);
@@ -115,7 +116,7 @@ const year = new Date().getFullYear();
         <a href={nav[0].href} aria-current={nav[0].active ? 'page' : undefined}><Icon name="home" size={20} />{nav[0].label}</a>
         <a href={nav[1].href} aria-current={nav[1].active && !currentType ? 'page' : undefined}><Icon name="layers" size={20} />{nav[1].label}</a>
         <a href={nav[2].href} aria-current={nav[2].active ? 'page' : undefined}><Icon name="umkm" size={20} />{nav[2].label}</a>
-        <a href={mapHref}><Icon name="map" size={20} />{t('nav.map')}</a>
+        <a href={mapHref} aria-current={mapActive}><Icon name="map" size={20} />{t('nav.map')}</a>
       </nav>
       <p class="drawer-label">{t('nav.categories')}</p>
       <nav class="drawer-cats" aria-label={t('nav.categories')}>
@@ -137,7 +138,7 @@ const year = new Date().getFullYear();
     <nav class="tabbar" aria-label="Menu">
       <a href={nav[0].href} aria-current={nav[0].active ? 'page' : undefined}><Icon name="home" size={22} /><span>{nav[0].label}</span></a>
       <a href={nav[1].href} aria-current={nav[1].active ? 'page' : undefined}><Icon name="layers" size={22} /><span>{nav[1].label}</span></a>
-      <a href={mapHref}><Icon name="map" size={22} /><span>{t('nav.map')}</span></a>
+      <a href={mapHref} aria-current={mapActive}><Icon name="map" size={22} /><span>{t('nav.map')}</span></a>
       <button type="button" data-open-drawer aria-haspopup="dialog" aria-controls="nav-drawer"><Icon name="menu" size={22} /><span>{t('nav.menu')}</span></button>
     </nav>
 

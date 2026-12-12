@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import * as maplibregl from 'maplibre-gl';
+import maplibregl from '../lib/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { FOCUS_EVENT, SELECT_EVENT } from '../lib/mapEvents';
 
