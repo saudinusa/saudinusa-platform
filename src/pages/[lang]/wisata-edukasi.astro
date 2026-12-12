@@ -1,0 +1,255 @@
+---
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import { isLocale, useT, type Locale } from '../../i18n/ui';
+import { useEduT } from '../../i18n/edu';
+import { eduAudiences, eduDirections, eduKinds, getEduPrograms, type EduAudience, type EduDirection, type EduKind } from '../../lib/edu';
+import { pick } from '../../lib/listings';
+
+const { lang } = Astro.params;
+if (!isLocale(lang)) return new Response(null, { status: 404 });
+const t = useT(lang);
+const e = useEduT(lang);
+
+const sp = Astro.url.searchParams;
+const oneOf = <T extends string>(list: readonly T[], v: string | null) => ((list as readonly string[]).includes(v ?? '') ? (v as T) : undefined);
+const kind = oneOf<EduKind>(eduKinds, sp.get('kind'));
+const audience = oneOf<EduAudience>(eduAudiences, sp.get('audience'));
+const direction = oneOf<EduDirection>(eduDirections, sp.get('dir'));
+
+const { items, isSample } = await getEduPrograms({ kind, audience, direction });
+
+const href = (p: { kind?: string; audience?: string; dir?: string }) => {
+  const q = new URLSearchParams();
+  if (p.dir) q.set('dir', p.dir);
+  if (p.kind) q.set('kind', p.kind);
+  if (p.audience) q.set('audience', p.audience);
+  const s = q.toString();
+  return `/${lang}/wisata-edukasi${s ? `?${s}` : ''}`;
+};
+
+const intlLocale: Record<Locale, string> = { id: 'id-ID', ar: 'ar-SA', en: 'en-GB' };
+const fmtMoney = (n: number, cur: string) => {
+  try { return new Intl.NumberFormat(intlLocale[lang], { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(n); }
+  catch { return `${cur} ${n}`; }
+};
+const fmtDate = (d: string) => new Intl.DateTimeFormat(intlLocale[lang], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
+---
+<Base lang={lang} title={e('edu.nav')} description={e('edu.sub')}>
+  <section class="page-head t-edu_tourism">
+    <div class="container">
+      <span class="eyebrow">{t('type.edu_tourism')}</span>
+      <h1>{e('edu.title')}</h1>
+      <p>{e('edu.sub')}</p>
+    </div>
+  </section>
+
+  <div class="container">
+    <div class="toolbar">
+      <div class="filter-group" role="group" aria-label={e('edu.direction')}>
+        <span class="filter-label">{e('edu.direction')}</span>
+        <div class="segmented">
+          <a href={href({ kind, audience })} aria-current={!direction ? 'true' : undefined}><Icon name="globe" size={16} />{e('edu.all')}</a>
+          {eduDirections.map((d) => {
+            const [o, to] = d.split('-');
+            return (
+              <a href={href({ kind, audience, dir: d })} aria-current={direction === d ? 'true' : undefined}>
+                <span class={`flag flag-${o}`}></span><Icon name="arrow" size={14} class="flip" /><span class={`flag flag-${to}`}></span>
+                <span class="sr-only">{e(`edu.dir.${d}`)}</span>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+      <div class="filter-group grow" role="group" aria-label={e('edu.kind')}>
+        <span class="filter-label">{e('edu.kind')}</span>
+        <div class="chips">
+          <a href={href({ audience, dir: direction })} aria-current={!kind ? 'true' : undefined}>{e('edu.all')}</a>
+          {eduKinds.map((k) => (
+            <a href={href({ kind: k, audience, dir: direction })} aria-current={kind === k ? 'true' : undefined}>{e(`edu.kind.${k}`)}</a>
+          ))}
+        </div>
+      </div>
+      <form class="filter-group" method="get" action={`/${lang}/wisata-edukasi`}>
+        <label class="filter-label" for="edu-aud">{e('edu.audience')}</label>
+        {direction && <input type="hidden" name="dir" value={direction} />}
+        {kind && <input type="hidden" name="kind" value={kind} />}
+        <div class="select-wrap">
+          <select id="edu-aud" name="audience" data-autosubmit>
+            <option value="">{e('edu.all')}</option>
+            {eduAudiences.map((a) => <option value={a} selected={audience === a}>{e(`edu.aud.${a}`)}</option>)}
+          </select>
+          <noscript><button type="submit" class="btn btn-green">OK</button></noscript>
+        </div>
+      </form>
+    </div>
+
+    {isSample && <p class="note"><Icon name="info" size={18} />{e('edu.sample')}</p>}
+
+    <div class="results-head">
+      <span>{direction ? e(`edu.dir.${direction}`) : t('dir.results')}</span>
+      <span class="count">{items.length} {e('edu.count')}</span>
+    </div>
+
+    {items.length === 0 ? (
+      <div class="empty">
+        <span class="type-icon t-edu_tourism"><Icon name="edu_tourism" /></span>
+        <p>{e('edu.empty')}</p>
+        {(kind || audience || direction) && <a class="link-arrow" href={`/${lang}/wisata-edukasi`}>{e('edu.clear')}</a>}
+      </div>
+    ) : (
+      <ul class="cards">
+        {items.map((p) => {
+          const url = `/${lang}/wisata-edukasi/${p.slug}`;
+          const price = p.next?.price ?? p.price_indicative;
+          const cur = p.next?.price != null ? p.next.currency : p.currency;
+          return (
+            <li class="card t-edu_tourism">
+              <div class="cover" style={p.cover_url && /^https:\/\//.test(p.cover_url) ? `--img:url('${p.cover_url.replace(/'/g, '%27')}')` : undefined}>
+                <span class="route">
+                  {p.origin_country && <span class={`flag flag-${p.origin_country}`}></span>}
+                  {p.origin_country && p.destination_country && <Icon name="arrow" size={14} class="flip" />}
+                  {p.destination_country && <span class={`flag flag-${p.destination_country}`}></span>}
+                  <span>{p.destination_country ? t(`dir.country.${p.destination_country}`) : ''}</span>
+                </span>
+                {p.featured && <span class="pill">{e('edu.featured')}</span>}
+                <span class="cover-ic"><Icon name="edu_tourism" size={28} /></span>
+              </div>
+              <div class="card-body">
+                <span class="type-label">{e(`edu.kind.${p.kind}`)}</span>
+                <h2><a href={url}>{pick(p.title, lang)}</a></h2>
+                <p>{pick(p.summary, lang)}</p>
+                <ul class="meta">
+                  {p.duration_days && <li><Icon name="calendar" size={16} />{p.duration_days} {e('edu.days')}</li>}
+                  {p.audiences.length > 0 && <li><Icon name="community" size={16} />{p.audiences.slice(0, 2).map((a) => e(`edu.aud.${a}`)).join(', ')}</li>}
+                  <li><Icon name="send" size={16} class="flip" />{p.next ? `${e('edu.next')} ${fmtDate(p.next.starts_on)}` : e('edu.noDate')}</li>
+                </ul>
+                <div class="card-foot">
+                  {price != null ? (
+                    <span class="price"><small>{e('edu.from')}</small>{fmtMoney(price, cur)}</span>
+                  ) : <span></span>}
+                  <a class="btn btn-green" href={url}>{e('edu.view')}<Icon name="arrow" class="flip" /></a>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+
+    <section class="how">
+      <h2>{e('edu.how.title')}</h2>
+      <ol>
+        <li><span>1</span>{e('edu.how.1')}</li>
+        <li><span>2</span>{e('edu.how.2')}</li>
+        <li><span>3</span>{e('edu.how.3')}</li>
+      </ol>
+    </section>
+  </div>
+</Base>
+
+<script>
+  document.querySelectorAll<HTMLSelectElement>('select[data-autosubmit]').forEach((s) =>
+    s.addEventListener('change', () => s.form?.requestSubmit()));
+</script>
+
+<style>
+  .page-head {
+    position: relative; overflow: hidden; padding: 3rem 0 2.5rem;
+    background: linear-gradient(180deg, var(--type-bg), var(--sand-50)); border-bottom: 1px solid var(--line);
+  }
+  .page-head::before {
+    content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .35; pointer-events: none;
+    mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+  }
+  [dir='rtl'] .page-head::before {
+    mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+  }
+  .page-head .container { position: relative; }
+  .page-head h1 { font-size: clamp(1.9rem, 4vw, 2.75rem); font-weight: 800; margin: .5rem 0 .6rem; color: var(--emerald-950); max-width: 46rem; }
+  .page-head p { color: var(--muted); max-width: 44rem; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-end;
+    margin: -1.5rem 0 1.25rem; padding: 1.1rem 1.25rem; position: relative;
+    background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .filter-group { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+  .filter-group.grow { flex: 1 1 360px; }
+  .filter-label { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  :lang(ar) .filter-label { letter-spacing: 0; font-size: .8rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .chips a {
+    display: inline-flex; align-items: center; padding: .42rem .8rem; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--sand-50); color: var(--ink);
+    text-decoration: none; font-size: .85rem; font-weight: 600; transition: all .15s ease;
+  }
+  .chips a:hover { border-color: #7a3fa0; background: #f1e8f6; }
+  .chips a[aria-current] { background: #7a3fa0; border-color: #7a3fa0; color: #fff; }
+  .segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--sand-100); border: 1px solid var(--line); }
+  .segmented a {
+    display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .85rem; border-radius: 999px;
+    text-decoration: none; color: var(--muted); font-size: .87rem; font-weight: 600; white-space: nowrap;
+  }
+  .segmented a:hover { color: var(--ink); }
+  .segmented a[aria-current] { background: var(--white); color: var(--ink); box-shadow: var(--shadow-sm); }
+  .select-wrap { display: flex; gap: .4rem; }
+  select {
+    font: inherit; font-size: .88rem; font-weight: 600; color: var(--ink); padding: .5rem 2rem .5rem .85rem;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--sand-50); min-width: 11rem;
+  }
+
+  .note {
+    display: flex; align-items: center; gap: .6rem; margin: 0 0 1.25rem; padding: .7rem 1rem;
+    border-radius: var(--radius-sm); background: #fdf7e4; border: 1px solid var(--gold-200); color: #6f5512; font-size: .9rem;
+  }
+  .note svg { flex: none; color: var(--gold-600); }
+
+  .results-head { display: flex; align-items: center; justify-content: space-between; margin: .5rem 0 1rem; font-weight: 700; }
+  .count { padding: .15rem .7rem; border-radius: 999px; background: #7a3fa0; color: #fff; font-size: .8rem; }
+
+  .cards { list-style: none; margin: 0 0 3rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem; }
+  .card {
+    display: flex; flex-direction: column; overflow: hidden; background: var(--white);
+    border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+    transition: box-shadow .15s ease, transform .15s ease;
+  }
+  .card:hover { box-shadow: var(--shadow); transform: translateY(-2px); }
+  .cover {
+    position: relative; height: 132px; display: flex; align-items: flex-start; justify-content: space-between; padding: .85rem;
+    background: var(--img, none) center / cover, linear-gradient(135deg, #5b2c7c, #7a3fa0 55%, var(--emerald-800));
+  }
+  .cover::before { content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .3; pointer-events: none; }
+  .route, .pill {
+    position: relative; display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .65rem; border-radius: 999px;
+    background: rgb(255 255 255 / 92%); color: var(--ink); font-size: .78rem; font-weight: 700;
+  }
+  .pill { background: var(--gold-500); color: var(--emerald-950); }
+  .cover-ic {
+    position: absolute; inset-inline-end: .85rem; bottom: -22px; width: 48px; height: 48px; border-radius: 14px;
+    display: grid; place-items: center; background: var(--white); color: #7a3fa0; box-shadow: var(--shadow);
+  }
+  .card-body { display: flex; flex-direction: column; gap: .4rem; padding: 1.1rem 1.15rem 1.15rem; flex: 1; }
+  .card h2 { font-size: 1.12rem; font-weight: 800; color: var(--emerald-950); padding-inline-end: 3rem; }
+  .card h2 a { color: inherit; text-decoration: none; }
+  .card h2 a:hover { color: #7a3fa0; text-decoration: underline; text-underline-offset: 3px; }
+  .card p { color: var(--muted); font-size: .9rem; line-height: 1.55; }
+  .meta { list-style: none; margin: .3rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem .9rem; }
+  .meta li { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 600; color: var(--muted); }
+  .meta svg { color: #7a3fa0; flex: none; }
+  .card-foot { margin-top: auto; padding-top: .9rem; display: flex; align-items: flex-end; justify-content: space-between; gap: .75rem; border-top: 1px dashed var(--line); }
+  .price { display: flex; flex-direction: column; font-weight: 800; font-size: 1.05rem; color: var(--emerald-950); }
+  .price small { font-size: .72rem; font-weight: 600; color: var(--muted); }
+  .card-foot .btn { padding: .6rem 1rem; font-size: .85rem; }
+
+  .empty { display: flex; flex-direction: column; align-items: center; gap: .75rem; padding: 3.5rem 1rem; color: var(--muted); text-align: center; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 3rem; }
+
+  .how { margin: 0 0 4rem; padding: 1.5rem; border-radius: var(--radius); background: var(--emerald-950); color: #fff; position: relative; overflow: hidden; }
+  .how::before { content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .15; pointer-events: none; }
+  .how h2 { position: relative; font-size: 1.25rem; margin-bottom: 1rem; }
+  .how ol { position: relative; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+  .how li { display: flex; gap: .75rem; align-items: flex-start; color: rgb(255 255 255 / 85%); font-size: .92rem; }
+  .how li span { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--gold-500); color: var(--emerald-950); font-weight: 800; }
+</style>

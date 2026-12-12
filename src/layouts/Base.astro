@@ -26,7 +26,9 @@ const nav = [
   { href: `/${lang}/direktori`, label: t('nav.directory'), active: section === 'direktori' },
 ];
 const mapHref = `/${lang}/direktori#peta`;
-const typeHref = (ty: string) => `/${lang}/direktori?type=${ty}`;
+// Jenis yang punya halaman modul sendiri; sisanya ke direktori tersaring.
+const moduleHref: Partial<Record<string, string>> = { edu_tourism: 'wisata-edukasi' };
+const typeHref = (ty: string) => (moduleHref[ty] ? `/${lang}/${moduleHref[ty]}` : `/${lang}/direktori?type=${ty}`);
 const currentType = Astro.url.searchParams.get('type');
 const year = new Date().getFullYear();
 ---
@@ -114,7 +116,7 @@ const year = new Date().getFullYear();
       <p class="drawer-label">{t('nav.categories')}</p>
       <nav class="drawer-cats" aria-label={t('nav.categories')}>
         {listingTypes.map((ty) => (
-          <a class={`t-${ty}`} href={typeHref(ty)} aria-current={currentType === ty ? 'page' : undefined}>
+          <a class={`t-${ty}`} href={typeHref(ty)} aria-current={currentType === ty || (moduleHref[ty] && section === moduleHref[ty]) ? 'page' : undefined}>
             <span class="mega-ic"><Icon name={ty} size={18} /></span>{t(`type.${ty}`)}
           </a>
         ))}
