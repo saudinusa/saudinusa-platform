@@ -1,0 +1,40 @@
+---
+/** Gambar produk; bila belum ada foto, tampilkan ilustrasi kategori bermotif. */
+import { categoryStyle, type ProductCategory } from '../lib/products';
+
+interface Props { category: ProductCategory; imageUrl?: string | null; alt?: string; size?: 'card' | 'hero' }
+const { category, imageUrl, alt = '', size = 'card' } = Astro.props;
+const st = categoryStyle[category] ?? categoryStyle.other;
+const safeImg = imageUrl && /^https:\/\//.test(imageUrl) ? imageUrl : null;
+
+const icons = {
+  cup: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3c0 1.5 1.5 1.5 1.5 3M12 3c0 1.5 1.5 1.5 1.5 3"/>',
+  leaf: '<path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19l8-8"/>',
+  shirt: '<path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>',
+  basket: '<path d="M3 10h18l-2 10H5z"/><path d="M8 10l3-6M16 10l-3-6"/><path d="M9 14v3M12 14v3M15 14v3"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+} as const;
+---
+<div class:list={['art', size]} style={`--c:${st.color};--cbg:${st.bg}`}>
+  {safeImg ? (
+    <img src={safeImg} alt={alt} loading="lazy" decoding="async" />
+  ) : (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={icons[st.icon]} />
+  )}
+</div>
+
+<style>
+  .art {
+    position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 4 / 3;
+    background: var(--cbg); color: var(--c);
+  }
+  .art::before {
+    content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .55;
+    mask-image: radial-gradient(circle at 50% 50%, transparent 25%, #000 75%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 25%, #000 75%);
+  }
+  .art svg { position: relative; width: 34%; height: auto; max-width: 96px; }
+  .art.hero svg { max-width: 160px; }
+  .art img { width: 100%; height: 100%; object-fit: cover; position: relative; }
+</style>
