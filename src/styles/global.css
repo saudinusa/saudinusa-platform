@@ -117,3 +117,18 @@ p { margin: 0; }
 .flag-ID { background: linear-gradient(#ce1126 50%, #fff 50%); }
 .flag-SA { background: #006c35; position: relative; }
 .flag-SA::after { content: ''; position: absolute; inset-inline: 4px; top: 7px; height: 1.5px; background: #fff; border-radius: 1px; }
+
+/* Peta (dipakai di direktori & halaman detail) */
+.sn-marker {
+  width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: pointer;
+  background: var(--c); border: 3px solid #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+  transition: width .15s ease, height .15s ease, box-shadow .15s ease;
+}
+.sn-marker:hover, .sn-marker.is-active { width: 24px; height: 24px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 25%, transparent), 0 3px 8px rgb(0 0 0 / 30%); z-index: 2; }
+.maplibregl-popup-content { border-radius: 12px; padding: .75rem .9rem; box-shadow: var(--shadow); font-family: inherit; }
+.sn-popup { display: flex; flex-direction: column; gap: .15rem; }
+.sn-popup-type { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.sn-popup strong { font-size: .95rem; color: var(--ink); }
+.sn-popup small { color: var(--muted); font-size: .8rem; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
