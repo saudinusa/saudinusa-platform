@@ -1,0 +1,38 @@
+---
+/** Sampul artikel: foto bila ada, bila tidak motif geometris berwarna kategori. */
+import CategoryIcon from './CategoryIcon.astro';
+import { safeUrl, type HeritageCategory } from '../../lib/heritage';
+interface Props { url: string | null; category: HeritageCategory; alt?: string; class?: string; eager?: boolean; iconSize?: number }
+const { url, category, alt = '', class: cls, eager = false, iconSize = 40 } = Astro.props;
+const src = safeUrl(url);
+---
+<div class:list={['her-cover', `hc-${category}`, cls]}>
+  {src ? (
+    <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+  ) : (
+    <span class="her-cover-art" aria-hidden="true"><CategoryIcon name={category} size={iconSize} /></span>
+  )}
+</div>
+
+<style>
+  .her-cover { position: relative; overflow: hidden; background: var(--hc, #a35a17); }
+  .her-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .her-cover-art {
+    position: absolute; inset: 0; display: grid; place-items: center; color: rgb(255 255 255 / 92%);
+    background:
+      radial-gradient(120% 90% at 85% 10%, rgb(255 255 255 / 18%), transparent 55%),
+      linear-gradient(150deg, var(--hc, #a35a17), var(--hc2, #5d2f08));
+  }
+  .her-cover-art::before { content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .45; mix-blend-mode: screen; }
+  .her-cover-art :global(svg) {
+    position: relative; padding: 18px; box-sizing: content-box; border-radius: 50%;
+    background: rgb(255 255 255 / 12%); box-shadow: 0 0 0 1px rgb(255 255 255 / 22%);
+  }
+  .hc-sejarah { --hc: #8a4b12; --hc2: #4a2508; }
+  .hc-tokoh { --hc: #0b6e4f; --hc2: #042a20; }
+  .hc-situs { --hc: #a35a17; --hc2: #5d2f08; }
+  .hc-seni { --hc: #7a3fa0; --hc2: #3a1856; }
+  .hc-kuliner { --hc: #b8461c; --hc2: #6a200a; }
+  .hc-bahasa { --hc: #1f5fa8; --hc2: #0d2f5c; }
+  .hc-tradisi { --hc: #a8841c; --hc2: #5a440a; }
+</style>

@@ -1,0 +1,39 @@
+---
+import Cover from './Cover.astro';
+import { pick } from '../../lib/listings';
+import type { HeritageArticle } from '../../lib/heritage';
+import { useHeritageT } from '../../i18n/heritage';
+import type { Locale } from '../../i18n/ui';
+interface Props { a: HeritageArticle; lang: Locale; headingLevel?: 'h2' | 'h3' }
+const { a, lang, headingLevel = 'h3' } = Astro.props;
+const t = useHeritageT(lang);
+const H = headingLevel;
+---
+<a class="her-card" href={`/${lang}/warisan/${a.slug}`}>
+  <Cover url={a.cover_url} category={a.category} class="her-card-cover" />
+  <div class="her-card-body">
+    <span class="her-card-meta">
+      <span class="her-cat">{t(`her.cat.${a.category}`)}</span>
+      <span class="her-flags">{a.countries.map((c) => <span class={`flag flag-${c}`} title={t(`dir.country.${c}`)}></span>)}</span>
+    </span>
+    <H class="her-card-title">{pick(a.title, lang)}</H>
+    <p>{pick(a.summary, lang)}</p>
+  </div>
+</a>
+
+<style>
+  .her-card {
+    display: flex; flex-direction: column; height: 100%; border-radius: var(--radius); overflow: hidden;
+    background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+    color: var(--ink); text-decoration: none; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  }
+  .her-card:hover { transform: translateY(-3px); box-shadow: var(--shadow); border-color: #e2c9a8; }
+  .her-card :global(.her-card-cover) { aspect-ratio: 16 / 9; }
+  .her-card-body { display: flex; flex-direction: column; gap: .45rem; padding: 1rem 1.15rem 1.25rem; }
+  .her-card-meta { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .her-cat { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #a35a17; }
+  :lang(ar) .her-cat { letter-spacing: 0; font-size: .8rem; }
+  .her-flags { display: inline-flex; gap: .3rem; }
+  .her-card-title { font-size: 1.08rem; font-weight: 800; color: var(--emerald-950); line-height: 1.35; }
+  .her-card p { color: var(--muted); font-size: .9rem; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+</style>
