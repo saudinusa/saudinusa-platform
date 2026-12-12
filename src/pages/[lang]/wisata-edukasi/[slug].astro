@@ -1,0 +1,398 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Icon from '../../../components/Icon.astro';
+import RouteMap from '../../../components/RouteMap';
+import { isLocale, isRtl, useT, type Locale } from '../../../i18n/ui';
+import { useEduT } from '../../../i18n/edu';
+import { getEduProgram, sendEduRegistration, type EduStop } from '../../../lib/edu';
+import { pick, typeColors } from '../../../lib/listings';
+
+const { lang, slug } = Astro.params;
+if (!isLocale(lang) || !slug) return new Response(null, { status: 404 });
+const t = useT(lang);
+const e = useEduT(lang);
+
+const page = await getEduProgram(slug);
+if (!page) Astro.response.status = 404;
+const p = page?.program;
+
+// Formulir pendaftaran minat: POST ke halaman ini (Astro memeriksa Origin untuk mencegah CSRF).
+type FormState = {
+  status: 'idle' | 'ok' | 'invalid' | 'error';
+  name?: string; email?: string; phone?: string; organization?: string; participants?: number; departure?: string; message?: string;
+};
+let form: FormState = { status: 'idle' };
+if (page && p && Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  const s = (k: string, max: number) => String(fd.get(k) ?? '').trim().slice(0, max);
+  const name = s('name', 120);
+  const email = s('email', 200);
+  const phone = s('phone', 40);
+  const organization = s('organization', 160);
+  const message = s('message', 2000);
+  const participants = Number.parseInt(s('participants', 4), 10);
+  const departure = s('departure', 64);
+  const validDeparture = p.departures.find((d) => d.id && d.id === departure && d.status !== 'full');
+  const values = { name, email, phone, organization, participants, departure, message };
+  if (s('website', 200)) {
+    form = { status: 'ok' }; // bot: pura-pura berhasil
+  } else if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !(participants >= 1 && participants <= 500)) {
+    form = { status: 'invalid', ...values };
+    Astro.response.status = 422;
+  } else if (page.isSample) {
+    form = { status: 'error', ...values };
+  } else {
+    const res = await sendEduRegistration({
+      programId: p.id, departureId: validDeparture?.id ?? null, name, email, phone: phone || null,
+      organization: organization || null, participants, message: message || null, locale: lang,
+    });
+    form = res.ok ? { status: 'ok' } : { status: 'error', ...values };
+  }
+}
+
+const intlLocale: Record<Locale, string> = { id: 'id-ID', ar: 'ar-SA', en: 'en-GB' };
+const fmtMoney = (n: number, cur: string) => {
+  try { return new Intl.NumberFormat(intlLocale[lang], { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(n); }
+  catch { return `${cur} ${n}`; }
+};
+const fmtDate = (d: string) => new Intl.DateTimeFormat(intlLocale[lang], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
+const fmtRange = (a: string, b: string | null) => (b && b !== a ? `${fmtDate(a)} – ${fmtDate(b)}` : fmtDate(a));
+
+const title = p ? pick(p.title, lang) : e('edu.notFound');
+const summary = p ? pick(p.summary, lang) : e('edu.notFoundSub');
+const paragraphs = p ? pick(p.description, lang).split(/\n{2,}/).map((x) => x.trim()).filter(Boolean) : [];
+
+// Itinerary dikelompokkan per hari; penanda peta diberi nomor urut.
+const days = new Map<number, (EduStop & { n: number })[]>();
+const routeStops: { n: number; lat: number; lng: number; title: string; sub: string }[] = [];
+let n = 0;
+for (const s of p?.stops ?? []) {
+  n += 1;
+  const item = { ...s, n };
+  days.set(s.day, [...(days.get(s.day) ?? []), item]);
+  if (s.lat != null && s.lng != null) {
+    routeStops.push({ n, lat: s.lat, lng: s.lng, title: pick(s.title, lang), sub: `${e('edu.day')} ${s.day}${s.city ? ` · ${s.city}` : ''}` });
+  }
+}
+const group = p && (p.min_participants || p.max_participants)
+  ? [p.min_participants, p.max_participants].filter(Boolean).join('–') : null;
+const langNames = (p?.languages ?? []).filter((l) => l === 'id' || l === 'ar' || l === 'en').map((l) => e(`edu.lang.${l as Locale}`));
+const openDeps = p?.departures.filter((d) => d.status !== 'full') ?? [];
+---
+<Base lang={lang} title={title} description={summary}>
+  {!page || !p ? (
+    <section class="missing container">
+      <span class="type-icon t-edu_tourism"><Icon name="edu_tourism" /></span>
+      <h1>{e('edu.notFound')}</h1>
+      <p>{e('edu.notFoundSub')}</p>
+      <a class="btn btn-green" href={`/${lang}/wisata-edukasi`}><Icon name="back" class="flip" />{e('edu.back')}</a>
+    </section>
+  ) : (
+    <>
+      <section class="detail-head t-edu_tourism">
+        <div class="container">
+          <a class="back" href={`/${lang}/wisata-edukasi`}><Icon name="back" class="flip" size={16} />{e('edu.back')}</a>
+          <div class="head-row">
+            <span class="type-icon big"><Icon name="edu_tourism" /></span>
+            <div class="head-text">
+              <span class="type-label">{e(`edu.kind.${p.kind}`)}</span>
+              <h1>{title}</h1>
+              {summary && <p class="summary">{summary}</p>}
+              <ul class="facts">
+                {p.origin_country && p.destination_country && (
+                  <li>
+                    <span class={`flag flag-${p.origin_country}`}></span><Icon name="arrow" size={14} class="flip" /><span class={`flag flag-${p.destination_country}`}></span>
+                    {t(`dir.country.${p.destination_country}`)}
+                  </li>
+                )}
+                {p.duration_days && <li><Icon name="calendar" size={16} />{p.duration_days} {e('edu.days')}</li>}
+                {p.audiences.length > 0 && <li><Icon name="community" size={16} />{p.audiences.map((a) => e(`edu.aud.${a}`)).join(', ')}</li>}
+                {langNames.length > 0 && <li><Icon name="globe" size={16} />{langNames.join(', ')}</li>}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {page.isSample && <div class="container"><p class="note"><Icon name="info" size={18} />{e('edu.sample')}</p></div>}
+
+      <div class="container body t-edu_tourism">
+        <div class="main">
+          {paragraphs.length > 0 && (
+            <section class="card">
+              <h2>{e('edu.about')}</h2>
+              <div class="prose">{paragraphs.map((x) => <p>{x}</p>)}</div>
+            </section>
+          )}
+
+          {(p.highlights.length > 0 || p.learning_outcomes.length > 0) && (
+            <section class="card two-col">
+              {p.highlights.length > 0 && (
+                <div>
+                  <h2>{e('edu.highlights')}</h2>
+                  <ul class="ticks">{p.highlights.map((h) => <li><Icon name="check" size={18} />{pick(h, lang)}</li>)}</ul>
+                </div>
+              )}
+              {p.learning_outcomes.length > 0 && (
+                <div>
+                  <h2>{e('edu.outcomes')}</h2>
+                  <ul class="ticks star">{p.learning_outcomes.map((h) => <li><Icon name="edu_tourism" size={18} />{pick(h, lang)}</li>)}</ul>
+                </div>
+              )}
+            </section>
+          )}
+
+          {days.size > 0 && (
+            <section class="card">
+              <h2>{e('edu.itinerary')}</h2>
+              <ol class="timeline">
+                {[...days.entries()].map(([day, stops]) => (
+                  <li class="day">
+                    <span class="day-badge">{e('edu.day')} {day}</span>
+                    <ul>
+                      {stops.map((s) => (
+                        <li class="stop">
+                          <span class="num">{s.n}</span>
+                          <div>
+                            <strong>{pick(s.title, lang)}</strong>
+                            {(s.city || s.country) && (
+                              <small>
+                                {s.country && <span class={`flag flag-${s.country}`}></span>}
+                                {[s.city, s.country ? t(`dir.country.${s.country}`) : null].filter(Boolean).join(', ')}
+                              </small>
+                            )}
+                            {pick(s.description, lang) && <p>{pick(s.description, lang)}</p>}
+                            {s.listing_slug && (
+                              <a class="link-arrow" href={`/${lang}/direktori/${s.listing_slug}`}>{e('edu.providerLink')}<Icon name="arrow" class="flip" /></a>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {p.includes.length > 0 && (
+            <section class="card">
+              <h2>{e('edu.includes')}</h2>
+              <ul class="ticks grid">{p.includes.map((h) => <li><Icon name="check" size={18} />{pick(h, lang)}</li>)}</ul>
+            </section>
+          )}
+
+          <section class="card" id="daftar">
+            <h2>{e('edu.reg.title')}</h2>
+            <p class="muted">{e('edu.reg.sub')}</p>
+            {form.status === 'ok' ? (
+              <p class="alert ok" role="status"><Icon name="check" size={18} />{e('edu.reg.ok')}</p>
+            ) : (
+              <form class="ask" method="post" action="#daftar">
+                {form.status === 'invalid' && <p class="alert bad" role="alert"><Icon name="info" size={18} />{e('edu.reg.invalid')}</p>}
+                {form.status === 'error' && <p class="alert bad" role="alert"><Icon name="info" size={18} />{e(page.isSample ? 'edu.reg.sample' : 'edu.reg.error')}</p>}
+                <div class="two">
+                  <label>{e('edu.reg.name')}<input name="name" required maxlength="120" autocomplete="name" value={form.name} /></label>
+                  <label>{e('edu.reg.email')}<input name="email" type="email" required maxlength="200" autocomplete="email" dir="ltr" value={form.email} /></label>
+                </div>
+                <div class="two">
+                  <label>{e('edu.reg.phone')}<input name="phone" type="tel" maxlength="40" autocomplete="tel" dir="ltr" value={form.phone} /></label>
+                  <label>{e('edu.reg.org')}<input name="organization" maxlength="160" autocomplete="organization" value={form.organization} /></label>
+                </div>
+                <div class="two">
+                  <label>{e('edu.reg.participants')}<input name="participants" type="number" min="1" max="500" required value={form.participants ?? 1} /></label>
+                  <label>{e('edu.reg.departure')}
+                    <select name="departure">
+                      <option value="">{e('edu.reg.anyDate')}</option>
+                      {openDeps.map((d) => d.id && <option value={d.id} selected={form.departure === d.id}>{fmtRange(d.starts_on, d.ends_on)}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label>{e('edu.reg.message')}<textarea name="message" maxlength="2000" rows="4">{form.message}</textarea></label>
+                <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off" /></label>
+                <button type="submit" class="btn btn-green"><Icon name="send" class="flip" />{e('edu.reg.send')}</button>
+              </form>
+            )}
+          </section>
+        </div>
+
+        <aside class="side">
+          <section class="card">
+            <h2>{e('edu.schedule')}</h2>
+            {p.departures.length === 0 ? (
+              <p class="muted">{e('edu.noSchedule')}</p>
+            ) : (
+              <ul class="deps">
+                {p.departures.map((d) => (
+                  <li class={`dep s-${d.status}`}>
+                    <div>
+                      <strong>{fmtRange(d.starts_on, d.ends_on)}</strong>
+                      <small>{e(`edu.status.${d.status}`)}{d.seats_total ? ` · ${d.seats_total} ${e('edu.seats')}` : ''}</small>
+                    </div>
+                    {d.price != null && <span class="dep-price">{fmtMoney(d.price, d.currency)}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {p.departures.length === 0 && p.price_indicative != null && (
+              <p class="from"><small>{e('edu.from')}</small>{fmtMoney(p.price_indicative, p.currency)}</p>
+            )}
+            <p class="fine">{e('edu.priceNote')}</p>
+            {group && <p class="fine"><Icon name="community" size={16} />{e('edu.group')}: {group} {e('edu.people')}</p>}
+            <a class="btn btn-primary wide" href="#daftar"><Icon name="send" class="flip" />{e('edu.register')}</a>
+          </section>
+
+          {routeStops.length > 0 && (
+            <section class="card map-card">
+              <div class="mini-map"><RouteMap client:only="react" stops={routeStops} color={typeColors.edu_tourism} rtl={isRtl(lang)} /></div>
+              <div class="pad"><h2>{e('edu.route')}</h2></div>
+            </section>
+          )}
+
+          {p.provider && (
+            <section class="card">
+              <h2>{e('edu.provider')}</h2>
+              <a class={`provider t-${p.provider.type}`} href={`/${lang}/direktori/${p.provider.slug}`}>
+                <span class="type-icon"><Icon name={p.provider.type} /></span>
+                <div>
+                  <strong>{pick(p.provider.name, lang)}</strong>
+                  <small><span class={`flag flag-${p.provider.country}`}></span>{[p.provider.city, t(`dir.country.${p.provider.country}`)].filter(Boolean).join(', ')}</small>
+                </div>
+                <Icon name="arrow" class="flip" size={18} />
+              </a>
+            </section>
+          )}
+        </aside>
+      </div>
+    </>
+  )}
+</Base>
+
+<style>
+  .missing { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1rem; padding: 6rem 1.25rem; }
+  .missing h1 { font-size: 2rem; color: var(--emerald-950); }
+  .missing p { color: var(--muted); }
+
+  .detail-head {
+    position: relative; overflow: hidden; padding: 1.75rem 0 2.5rem;
+    background: linear-gradient(180deg, var(--type-bg), var(--sand-50)); border-bottom: 1px solid var(--line);
+  }
+  .detail-head::before {
+    content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .35; pointer-events: none;
+    mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+  }
+  [dir='rtl'] .detail-head::before {
+    mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+  }
+  .detail-head .container { position: relative; }
+  .back { display: inline-flex; align-items: center; gap: .4rem; font-size: .87rem; font-weight: 600; color: var(--muted); text-decoration: none; margin-bottom: 1.5rem; }
+  .back:hover { color: var(--type); }
+  .head-row { display: flex; gap: 1.25rem; align-items: flex-start; }
+  .type-icon.big { width: 64px; height: 64px; border-radius: 18px; }
+  .type-icon.big svg { width: 30px; height: 30px; }
+  .head-text { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+  .head-text h1 { font-size: clamp(1.75rem, 4vw, 2.6rem); font-weight: 800; color: var(--emerald-950); }
+  .summary { color: var(--muted); font-size: 1.05rem; max-width: 44rem; }
+  .facts { list-style: none; margin: .4rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+  .facts li {
+    display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .75rem; border-radius: 999px;
+    background: var(--white); border: 1px solid var(--line); font-size: .84rem; font-weight: 600; color: var(--ink);
+  }
+  .facts svg { color: var(--type); }
+  @media (max-width: 600px) { .head-row { flex-direction: column; gap: .9rem; } .type-icon.big { width: 52px; height: 52px; } }
+
+  .note {
+    display: flex; align-items: center; gap: .6rem; margin: 1.25rem 0 0; padding: .7rem 1rem;
+    border-radius: var(--radius-sm); background: #fdf7e4; border: 1px solid var(--gold-200); color: #6f5512; font-size: .9rem;
+  }
+  .note svg { flex: none; color: var(--gold-600); }
+
+  .body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1.25rem; margin: 1.5rem auto 4rem; align-items: start; }
+  @media (max-width: 900px) { .body { grid-template-columns: 1fr; } .side { order: -1; } }
+  .main, .side { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+  .side { position: sticky; top: 88px; }
+  @media (max-width: 900px) { .side { position: static; } }
+
+  .card { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 1.25rem 1.35rem; }
+  .card h2 { font-size: 1.1rem; font-weight: 800; color: var(--emerald-950); margin-bottom: .75rem; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  .prose { display: flex; flex-direction: column; gap: .8rem; line-height: 1.75; }
+
+  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem 2rem; }
+  .ticks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
+  .ticks.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .ticks li { display: flex; gap: .55rem; align-items: flex-start; font-size: .93rem; line-height: 1.5; }
+  .ticks svg { flex: none; margin-top: .1rem; color: var(--emerald-700); }
+  .ticks.star svg { color: var(--type); }
+
+  .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1.1rem; }
+  .day { position: relative; padding-inline-start: 1.25rem; border-inline-start: 2px dashed color-mix(in srgb, var(--type) 35%, transparent); }
+  .day-badge {
+    display: inline-block; padding: .2rem .7rem; border-radius: 999px;
+    background: var(--type); color: #fff; font-size: .75rem; font-weight: 800; margin-bottom: .6rem;
+  }
+  .day ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7rem; }
+  .stop { display: flex; gap: .75rem; align-items: flex-start; }
+  .num {
+    flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--type-bg); color: var(--type); font-weight: 800; font-size: .82rem; border: 1px solid color-mix(in srgb, var(--type) 30%, transparent);
+  }
+  .stop > div { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+  .stop strong { font-size: .98rem; }
+  .stop small { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; font-weight: 600; }
+  .stop p { color: var(--muted); font-size: .9rem; line-height: 1.55; }
+  .stop .link-arrow { font-size: .82rem; color: var(--type); }
+
+  .deps { list-style: none; margin: 0 0 .75rem; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+  .dep {
+    display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .85rem;
+    border-radius: 12px; border: 1px solid var(--line); background: var(--sand-50);
+  }
+  .dep div { display: flex; flex-direction: column; }
+  .dep strong { font-size: .92rem; }
+  .dep small { font-size: .78rem; font-weight: 700; color: var(--emerald-700); }
+  .dep.s-few_left small { color: var(--gold-600); }
+  .dep.s-full { opacity: .6; }
+  .dep.s-full small { color: var(--red-600); }
+  .dep-price { font-weight: 800; font-size: .95rem; color: var(--emerald-950); white-space: nowrap; }
+  .from { display: flex; flex-direction: column; font-weight: 800; font-size: 1.3rem; color: var(--emerald-950); margin-bottom: .5rem; }
+  .from small { font-size: .75rem; color: var(--muted); font-weight: 600; }
+  .fine { display: flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); margin-bottom: .35rem; }
+  .wide { width: 100%; justify-content: center; margin-top: .6rem; }
+
+  .map-card { padding: 0; overflow: hidden; }
+  .mini-map :global(.sn-map) { height: 280px; background: #e9efe9; border-bottom: 1px solid var(--line); }
+  .map-card .pad { padding: .9rem 1.35rem 1rem; }
+  .map-card h2 { margin: 0; }
+  :global(.sn-stop) {
+    width: 26px; height: 26px; padding: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+    background: var(--c); color: #fff; border: 2px solid #fff; font: 800 12px/1 var(--font); box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+  }
+
+  .provider {
+    display: flex; align-items: center; gap: .8rem; padding: .75rem; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--sand-50); color: var(--ink); text-decoration: none;
+  }
+  .provider:hover { border-color: var(--type); background: var(--type-bg); }
+  .provider div { display: flex; flex-direction: column; gap: .15rem; flex: 1; min-width: 0; }
+  .provider small { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; font-weight: 600; }
+  .provider > svg { color: var(--type); flex: none; }
+
+  .ask { display: flex; flex-direction: column; gap: .9rem; margin-top: .9rem; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+  @media (max-width: 600px) { .two { grid-template-columns: 1fr; } }
+  .ask label { display: flex; flex-direction: column; gap: .35rem; font-size: .85rem; font-weight: 700; color: var(--ink); }
+  .ask input, .ask textarea, .ask select {
+    font: inherit; font-weight: 400; font-size: .95rem; padding: .7rem .85rem; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--sand-50); color: var(--ink); width: 100%;
+  }
+  .ask input:focus, .ask textarea:focus, .ask select:focus { outline: none; border-color: var(--emerald-700); box-shadow: 0 0 0 3px var(--emerald-50); }
+  .ask .btn { align-self: flex-start; }
+  .hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .alert { display: flex; align-items: center; gap: .6rem; padding: .75rem 1rem; border-radius: 10px; font-size: .92rem; margin-top: .75rem; }
+  .alert svg { flex: none; }
+  .alert.ok { background: var(--emerald-50); color: var(--emerald-800); border: 1px solid var(--emerald-100); }
+  .alert.bad { background: var(--red-50); color: var(--red-700); border: 1px solid #f3c6cd; margin-top: 0; }
+</style>

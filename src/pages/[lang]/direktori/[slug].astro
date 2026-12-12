@@ -3,6 +3,7 @@ import Base from '../../../layouts/Base.astro';
 import Icon from '../../../components/Icon.astro';
 import ListingsMap from '../../../components/ListingsMap';
 import { isLocale, isRtl, useT, type Locale } from '../../../i18n/ui';
+import { useEduT } from '../../../i18n/edu';
 import { contactLinks, getListing, pick, sendInquiry, typeColors } from '../../../lib/listings';
 
 const { lang, slug } = Astro.params;
@@ -142,15 +143,16 @@ const contactIcon = { whatsapp: 'whatsapp', phone: 'phone', email: 'mail', websi
                   <li>
                     <span class="row-icon"><Icon name="edu_tourism" size={20} /></span>
                     <div>
-                      <strong>{pick(p.title, lang)}</strong>
+                      <strong>{p.slug ? <a href={`/${lang}/wisata-edukasi/${p.slug}`}>{pick(p.title, lang)}</a> : pick(p.title, lang)}</strong>
                       <small>
                         {[p.duration_days ? `${p.duration_days} ${t('dir.days')}` : null, p.price_indicative != null ? fmtMoney(p.price_indicative, p.currency) : null].filter(Boolean).join(' · ')}
                       </small>
-                      {pick(p.description, lang) && <p>{pick(p.description, lang)}</p>}
+                      {(pick(p.summary ?? {}, lang) || pick(p.description, lang)) && <p>{pick(p.summary ?? {}, lang) || pick(p.description, lang)}</p>}
                     </div>
                   </li>
                 ))}
               </ul>
+              <a class="link-arrow more" href={`/${lang}/wisata-edukasi`}>{useEduT(lang)('edu.seeAll')}<Icon name="arrow" class="flip" /></a>
             </section>
           )}
 
@@ -230,6 +232,9 @@ const contactIcon = { whatsapp: 'whatsapp', phone: 'phone', email: 'mail', websi
 </Base>
 
 <style>
+  .rows strong a { color: inherit; text-decoration: none; }
+  .rows strong a:hover { color: var(--type); text-decoration: underline; text-underline-offset: 3px; }
+  .more { margin-top: .9rem; font-size: .9rem; color: var(--type); }
   .missing { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1rem; padding: 6rem 1.25rem; }
   .missing h1 { font-size: 2rem; color: var(--emerald-950); }
   .missing p { color: var(--muted); }

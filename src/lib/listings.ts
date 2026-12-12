@@ -1,5 +1,6 @@
 import type { Locale } from '../i18n/ui';
 import { supabase } from './supabase';
+import { eduSamplePrograms } from './eduSample';
 
 export const listingTypes = ['umkm', 'heritage_site', 'community', 'edu_tourism', 'trade_partner'] as const;
 export type ListingType = (typeof listingTypes)[number];
@@ -39,7 +40,7 @@ export interface Product {
   currency: string; moq: string | null; halal_certified: boolean; export_ready: boolean; image_url: string | null;
 }
 export interface EventItem { id: string; title: I18n; description: I18n; starts_at: string; ends_at: string | null; location_text: string | null }
-export interface EduProgram { id: string; title: I18n; description: I18n; duration_days: number | null; price_indicative: number | null; currency: string }
+export interface EduProgram { id: string; slug?: string; title: I18n; summary?: I18n; description: I18n; duration_days: number | null; price_indicative: number | null; currency: string }
 
 export const pick = (v: Partial<Record<Locale, string>>, l: Locale) => v[l] || v.id || v.en || '';
 
@@ -132,7 +133,8 @@ const sampleRelated = (l: Listing) => sample.filter((s) => s.id !== l.id && (s.t
 export async function getListing(slug: string): Promise<ListingPage | null> {
   const fromSample = (): ListingPage | null => {
     const l = sample.find((s) => s.slug === slug);
-    return l ? { listing: l, products: [], events: [], programs: [], related: sampleRelated(l), isSample: true } : null;
+    const programs = eduSamplePrograms.filter((p) => p.provider?.slug === slug) as EduProgram[];
+    return l ? { listing: l, products: [], events: [], programs, related: sampleRelated(l), isSample: true } : null;
   };
   if (!supabase) return fromSample();
   const db = supabase;
@@ -159,17 +161,16 @@ export async function getListing(slug: string): Promise<ListingPage | null> {
         ? db.from('events').select('id, title, description, starts_at, ends_at, location_text')
             .eq('listing_id', listing.id).gte('starts_at', new Date(Date.now() - 864e5).toISOString()).order('starts_at').limit(10)
         : none,
-      listing.type === 'edu_tourism'
-        ? db.from('edu_programs').select('id, title, description, duration_days, price_indicative, currency')
-            .eq('listing_id', listing.id).order('created_at').limit(12)
-        : none,
+      // Program wisata edukasi bisa dimiliki listing jenis apa pun (mis. UMKM yang membuka kunjungan industri).
+      db.from('edu_programs').select('id, slug, title, summary, description, duration_days, price_indicative, currency')
+        .eq('listing_id', listing.id).eq('status', 'published').order('created_at').limit(12),
       db.from('listings_public').select(listCols).eq('type', listing.type).neq('id', listing.id).limit(3),
     ]);
     return {
       listing,
       products: (products.data ?? []) as Product[],
       events: (events.data ?? []) as EventItem[],
-      programs: (programs.data ?? []) as EduProgram[],
+      programs: (programs.error ? [] : programs.data ?? []) as EduProgram[],
       related: (related.data ?? []) as Listing[],
       isSample: false,
     };
