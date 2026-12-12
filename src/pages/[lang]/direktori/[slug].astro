@@ -1,0 +1,345 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Icon from '../../../components/Icon.astro';
+import ListingsMap from '../../../components/ListingsMap';
+import { isLocale, isRtl, useT, type Locale } from '../../../i18n/ui';
+import { contactLinks, getListing, pick, sendInquiry, typeColors } from '../../../lib/listings';
+
+const { lang, slug } = Astro.params;
+if (!isLocale(lang) || !slug) return new Response(null, { status: 404 });
+const t = useT(lang);
+
+const page = await getListing(slug);
+if (!page) Astro.response.status = 404;
+
+// Formulir "Kirim pesan": POST ke halaman ini sendiri (Astro memeriksa Origin untuk mencegah CSRF).
+type FormState = { status: 'idle' | 'ok' | 'invalid' | 'error'; name?: string; email?: string; message?: string };
+let form: FormState = { status: 'idle' };
+if (page && Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  const name = String(fd.get('name') ?? '').trim().slice(0, 120);
+  const email = String(fd.get('email') ?? '').trim().slice(0, 200);
+  const message = String(fd.get('message') ?? '').trim().slice(0, 2000);
+  const honeypot = String(fd.get('website') ?? '');
+  if (honeypot) {
+    form = { status: 'ok' }; // bot: pura-pura berhasil
+  } else if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length < 10) {
+    form = { status: 'invalid', name, email, message };
+    Astro.response.status = 422;
+  } else if (page.isSample) {
+    form = { status: 'error', name, email, message };
+  } else {
+    const res = await sendInquiry({ listingId: page.listing.id, name, email, message });
+    form = res.ok ? { status: 'ok' } : { status: 'error', name, email, message };
+  }
+}
+
+const intlLocale: Record<Locale, string> = { id: 'id-ID', ar: 'ar-SA', en: 'en-GB' };
+const fmtDate = (d: string) => new Intl.DateTimeFormat(intlLocale[lang], { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(d));
+const fmtMoney = (n: number, cur: string) => {
+  try { return new Intl.NumberFormat(intlLocale[lang], { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(n); }
+  catch { return `${cur} ${n}`; }
+};
+const priceRange = (min: number | null, max: number | null, cur: string) =>
+  min != null && max != null && max !== min ? `${fmtMoney(min, cur)} – ${fmtMoney(max, cur)}`
+  : min != null ? fmtMoney(min, cur) : max != null ? fmtMoney(max, cur) : null;
+
+const l = page?.listing;
+const name = l ? pick(l.name, lang) : t('dir.notFound');
+const summary = l ? pick(l.summary, lang) : t('dir.notFoundSub');
+const paragraphs = l ? pick(l.description, lang).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean) : [];
+const place = l ? [l.city, l.region, t(`dir.country.${l.country}`)].filter((v, i, a) => v && a.indexOf(v) === i).join(', ') : '';
+const contacts = l ? contactLinks(l.contact) : [];
+const points = l ? [{ id: l.id, lat: l.lat, lng: l.lng, type: l.type, name, color: typeColors[l.type], label: t(`type.${l.type}`), place }] : [];
+const gmaps = l ? `https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}` : '';
+const contactIcon = { whatsapp: 'whatsapp', phone: 'phone', email: 'mail', website: 'link', instagram: 'instagram' } as const;
+---
+<Base lang={lang} title={name} description={summary}>
+  {!page || !l ? (
+    <section class="missing container">
+      <span class="type-icon"><Icon name="map" /></span>
+      <h1>{t('dir.notFound')}</h1>
+      <p>{t('dir.notFoundSub')}</p>
+      <a class="btn btn-green" href={`/${lang}/direktori`}><Icon name="back" class="flip" />{t('dir.back')}</a>
+    </section>
+  ) : (
+    <>
+      <section class={`detail-head t-${l.type}`}>
+        <div class="container">
+          <a class="back" href={`/${lang}/direktori?type=${l.type}`}><Icon name="back" class="flip" size={16} />{t('dir.back')}</a>
+          <div class="head-row">
+            <span class="type-icon big"><Icon name={l.type} /></span>
+            <div class="head-text">
+              <span class="type-label">{t(`type.${l.type}`)}</span>
+              <h1>
+                {name}
+                {l.verified && <span class="verified"><Icon name="verified" size={18} />{t('dir.verified')}</span>}
+              </h1>
+              {summary && <p class="summary">{summary}</p>}
+              <span class="where"><span class={`flag flag-${l.country}`}></span>{place}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {page.isSample && (
+        <div class="container"><p class="note"><Icon name="info" size={18} />{t('dir.sample')}</p></div>
+      )}
+
+      <div class={`container body t-${l.type}`}>
+        <div class="main">
+          {paragraphs.length > 0 && (
+            <section class="card">
+              <h2>{t('dir.about')}</h2>
+              <div class="prose">{paragraphs.map((p) => <p>{p}</p>)}</div>
+            </section>
+          )}
+
+          {page.products.length > 0 && (
+            <section class="card">
+              <h2>{t('dir.products')}</h2>
+              <ul class="grid">
+                {page.products.map((p) => (
+                  <li class="tile">
+                    {p.image_url && /^https:\/\//.test(p.image_url) && <img src={p.image_url} alt="" loading="lazy" />}
+                    <strong>{pick(p.name, lang)}</strong>
+                    {pick(p.description, lang) && <small>{pick(p.description, lang)}</small>}
+                    <div class="tags">
+                      {priceRange(p.price_min, p.price_max, p.currency) && <span class="tag">{priceRange(p.price_min, p.price_max, p.currency)}</span>}
+                      {p.moq && <span class="tag">{t('dir.moq')}: {p.moq}</span>}
+                      {p.halal_certified && <span class="tag ok">{t('dir.halal')}</span>}
+                      {p.export_ready && <span class="tag ok">{t('dir.exportReady')}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {page.events.length > 0 && (
+            <section class="card">
+              <h2>{t('dir.events')}</h2>
+              <ul class="rows">
+                {page.events.map((e) => (
+                  <li>
+                    <span class="row-icon"><Icon name="calendar" size={20} /></span>
+                    <div>
+                      <strong>{pick(e.title, lang)}</strong>
+                      <small>{fmtDate(e.starts_at)}{e.location_text && ` · ${e.location_text}`}</small>
+                      {pick(e.description, lang) && <p>{pick(e.description, lang)}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {page.programs.length > 0 && (
+            <section class="card">
+              <h2>{t('dir.programs')}</h2>
+              <ul class="rows">
+                {page.programs.map((p) => (
+                  <li>
+                    <span class="row-icon"><Icon name="edu_tourism" size={20} /></span>
+                    <div>
+                      <strong>{pick(p.title, lang)}</strong>
+                      <small>
+                        {[p.duration_days ? `${p.duration_days} ${t('dir.days')}` : null, p.price_indicative != null ? fmtMoney(p.price_indicative, p.currency) : null].filter(Boolean).join(' · ')}
+                      </small>
+                      {pick(p.description, lang) && <p>{pick(p.description, lang)}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section class="card" id="kirim-pesan">
+            <h2>{t('dir.ask.title')}</h2>
+            <p class="muted">{t('dir.ask.sub')}</p>
+            {form.status === 'ok' ? (
+              <p class="alert ok" role="status"><Icon name="check" size={18} />{t('dir.ask.ok')}</p>
+            ) : (
+              <form class="ask" method="post" action="#kirim-pesan">
+                {form.status === 'invalid' && <p class="alert bad" role="alert"><Icon name="info" size={18} />{t('dir.ask.invalid')}</p>}
+                {form.status === 'error' && <p class="alert bad" role="alert"><Icon name="info" size={18} />{t(page.isSample ? 'dir.ask.sample' : 'dir.ask.error')}</p>}
+                <div class="two">
+                  <label>{t('dir.ask.name')}<input name="name" required maxlength="120" autocomplete="name" value={form.name} /></label>
+                  <label>{t('dir.ask.email')}<input name="email" type="email" required maxlength="200" autocomplete="email" dir="ltr" value={form.email} /></label>
+                </div>
+                <label>{t('dir.ask.message')}<textarea name="message" required minlength="10" maxlength="2000" rows="5">{form.message}</textarea></label>
+                <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off" /></label>
+                <button type="submit" class="btn btn-green"><Icon name="send" class="flip" />{t('dir.ask.send')}</button>
+              </form>
+            )}
+          </section>
+        </div>
+
+        <aside class="side">
+          <section class="card map-card">
+            <div class="mini-map"><ListingsMap client:only="react" points={points} rtl={isRtl(lang)} /></div>
+            <div class="pad">
+              <h2>{t('dir.location')}</h2>
+              {l.address && <p>{l.address}</p>}
+              <p class="muted">{place}</p>
+              <a class="link-arrow" href={gmaps} target="_blank" rel="noopener">{t('dir.openMap')}<Icon name="arrow" class="flip" /></a>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>{t('dir.contact')}</h2>
+            {contacts.length === 0 ? (
+              <p class="muted">{t('dir.noContact')}</p>
+            ) : (
+              <ul class="contacts">
+                {contacts.map((c) => (
+                  <li>
+                    <a href={c.href} target={c.kind === 'phone' || c.kind === 'email' ? undefined : '_blank'} rel="noopener nofollow" class={`c-${c.kind}`}>
+                      <Icon name={contactIcon[c.kind]} size={20} />
+                      <span dir="ltr">{c.label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      {page.related.length > 0 && (
+        <section class="related">
+          <div class="container">
+            <h2>{t('dir.related')}</h2>
+            <div class="related-grid">
+              {page.related.map((r) => (
+                <a class={`rel t-${r.type}`} href={`/${lang}/direktori/${r.slug}`}>
+                  <span class="type-icon"><Icon name={r.type} /></span>
+                  <div>
+                    <span class="type-label">{t(`type.${r.type}`)}</span>
+                    <strong>{pick(r.name, lang)}</strong>
+                    <small><span class={`flag flag-${r.country}`}></span>{[r.city, t(`dir.country.${r.country}`)].filter(Boolean).join(', ')}</small>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+    </>
+  )}
+</Base>
+
+<style>
+  .missing { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1rem; padding: 6rem 1.25rem; }
+  .missing h1 { font-size: 2rem; color: var(--emerald-950); }
+  .missing p { color: var(--muted); }
+
+  .detail-head {
+    position: relative; overflow: hidden; padding: 1.75rem 0 2.5rem;
+    background: linear-gradient(180deg, var(--sand-100), var(--sand-50)); border-bottom: 1px solid var(--line);
+  }
+  .detail-head::before {
+    content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .35; pointer-events: none;
+    mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+  }
+  [dir='rtl'] .detail-head::before {
+    mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+  }
+  .detail-head .container { position: relative; }
+  .back { display: inline-flex; align-items: center; gap: .4rem; font-size: .87rem; font-weight: 600; color: var(--muted); text-decoration: none; margin-bottom: 1.5rem; }
+  .back:hover { color: var(--emerald-700); }
+  .head-row { display: flex; gap: 1.25rem; align-items: flex-start; }
+  .type-icon.big { width: 64px; height: 64px; border-radius: 18px; }
+  .type-icon.big svg { width: 30px; height: 30px; }
+  .head-text { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+  .head-text h1 { font-size: clamp(1.75rem, 4vw, 2.6rem); font-weight: 800; color: var(--emerald-950); display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
+  .verified {
+    display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .65rem; border-radius: 999px;
+    background: var(--emerald-50); color: var(--emerald-700); border: 1px solid var(--emerald-100);
+    font-size: .78rem; font-weight: 700; letter-spacing: 0;
+  }
+  .summary { color: var(--muted); font-size: 1.05rem; max-width: 44rem; }
+  .where { display: inline-flex; align-items: center; gap: .5rem; font-size: .88rem; font-weight: 600; color: var(--muted); margin-top: .2rem; }
+  @media (max-width: 600px) { .head-row { flex-direction: column; gap: .9rem; } .type-icon.big { width: 52px; height: 52px; } }
+
+  .note {
+    display: flex; align-items: center; gap: .6rem; margin: 1.25rem 0 0; padding: .7rem 1rem;
+    border-radius: var(--radius-sm); background: #fdf7e4; border: 1px solid var(--gold-200); color: #6f5512; font-size: .9rem;
+  }
+  .note svg { flex: none; color: var(--gold-600); }
+
+  .body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1.25rem; margin: 1.5rem auto 3rem; align-items: start; }
+  @media (max-width: 900px) { .body { grid-template-columns: 1fr; } .side { order: -1; } }
+  .main, .side { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+  .side { position: sticky; top: 88px; }
+  @media (max-width: 900px) { .side { position: static; } }
+
+  .card { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 1.25rem 1.35rem; }
+  .card h2 { font-size: 1.1rem; font-weight: 800; color: var(--emerald-950); margin-bottom: .75rem; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  .prose { display: flex; flex-direction: column; gap: .8rem; line-height: 1.75; }
+
+  .map-card { padding: 0; overflow: hidden; }
+  .mini-map :global(.sn-map) { height: 240px; background: #e9efe9; border-bottom: 1px solid var(--line); }
+  .map-card .pad { padding: 1.1rem 1.35rem 1.25rem; display: flex; flex-direction: column; gap: .35rem; }
+  .map-card h2 { margin-bottom: .25rem; }
+  .map-card .link-arrow { margin-top: .4rem; font-size: .9rem; }
+
+  .contacts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+  .contacts a {
+    display: flex; align-items: center; gap: .7rem; padding: .7rem .85rem; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--sand-50); color: var(--ink); text-decoration: none; font-weight: 600; font-size: .92rem;
+    overflow-wrap: anywhere; transition: border-color .15s ease, background-color .15s ease;
+  }
+  .contacts a:hover { border-color: var(--emerald-700); background: var(--emerald-50); }
+  .contacts svg { flex: none; color: var(--emerald-700); }
+  .contacts .c-whatsapp { background: #e8f8ee; border-color: #bfe8cd; }
+  .contacts .c-whatsapp svg { color: #1a9e4b; }
+  [dir='rtl'] .contacts span { text-align: right; }
+
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .75rem; }
+  .tile { display: flex; flex-direction: column; gap: .3rem; padding: .9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--sand-50); }
+  .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; margin-bottom: .3rem; }
+  .tile small { color: var(--muted); font-size: .85rem; }
+  .tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+  .tag { font-size: .72rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px; background: var(--sand-100); border: 1px solid var(--line); color: var(--ink); }
+  .tag.ok { background: var(--emerald-50); border-color: var(--emerald-100); color: var(--emerald-700); }
+
+  .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .9rem; }
+  .rows li { display: flex; gap: .8rem; }
+  .row-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--type-bg); color: var(--type); }
+  .rows div { display: flex; flex-direction: column; gap: .15rem; }
+  .rows small { color: var(--muted); font-size: .85rem; font-weight: 600; }
+  .rows p { color: var(--muted); font-size: .9rem; }
+
+  .ask { display: flex; flex-direction: column; gap: .9rem; margin-top: 1rem; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+  @media (max-width: 600px) { .two { grid-template-columns: 1fr; } }
+  .ask label { min-width: 0; display: flex; flex-direction: column; gap: .35rem; font-size: .85rem; font-weight: 700; color: var(--ink); }
+  .ask input, .ask textarea {
+    width: 100%; min-width: 0; font: inherit; font-weight: 400; font-size: .95rem; color: var(--ink); padding: .7rem .85rem;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--sand-50); resize: vertical;
+  }
+  .ask input:focus, .ask textarea:focus { outline: none; border-color: var(--emerald-700); box-shadow: 0 0 0 3px var(--emerald-50); background: var(--white); }
+  .ask .btn { align-self: flex-start; }
+  .hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .alert { display: flex; align-items: center; gap: .6rem; padding: .75rem 1rem; border-radius: 10px; font-size: .92rem; font-weight: 600; margin-top: 1rem; }
+  .ask .alert { margin-top: 0; }
+  .alert svg { flex: none; }
+  .alert.ok { background: var(--emerald-50); color: var(--emerald-800); border: 1px solid var(--emerald-100); }
+  .alert.bad { background: var(--red-50); color: var(--red-700); border: 1px solid #f3c6cd; }
+
+  .related { padding: 2.5rem 0 4rem; border-top: 1px solid var(--line); background: var(--sand-100); }
+  .related h2 { font-size: 1.4rem; font-weight: 800; color: var(--emerald-950); margin-bottom: 1.25rem; }
+  .related-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+  .rel {
+    display: flex; gap: .9rem; padding: 1rem; border-radius: var(--radius); background: var(--white);
+    border: 1px solid var(--line); box-shadow: var(--shadow-sm); color: var(--ink); text-decoration: none;
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .rel:hover { transform: translateY(-2px); border-color: var(--type); }
+  .rel div { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+  .rel small { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; font-weight: 600; }
+</style>

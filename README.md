@@ -45,7 +45,7 @@ Variabel Supabase dibaca saat build dari `.env.production` (kunci publishable, a
 src/
   i18n/ui.ts            teks 3 bahasa
   layouts/Base.astro    kerangka halaman, arah RTL untuk bahasa Arab
-  pages/[lang]/         halaman per bahasa
+  pages/[lang]/         halaman per bahasa (direktori/[slug] = detail entri)
   components/           komponen React (peta)
   lib/                  klien Supabase & akses data
 supabase/               migrasi SQL & seed

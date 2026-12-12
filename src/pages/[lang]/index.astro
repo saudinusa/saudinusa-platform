@@ -126,7 +126,7 @@ const stats = [
         </div>
         <div class="featured">
           {featured.map((i) => (
-            <a class={`listing t-${i.type}`} href={`/${lang}/direktori#l-${i.id}`}>
+            <a class={`listing t-${i.type}`} href={`/${lang}/direktori/${i.slug}`}>
               <div class="listing-top">
                 <span class="type-icon"><Icon name={i.type} /></span>
                 <span class="type-label">{t(`type.${i.type}`)}</span>

@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
 import ListingsMap from '../../components/ListingsMap';
 import { isLocale, isRtl, useT } from '../../i18n/ui';
-import { getListings, listingTypes, pick, typeColors, type ListingType } from '../../lib/listings';
+import { cleanQuery, getListings, listingTypes, pick, typeColors, type ListingType } from '../../lib/listings';
 
 const { lang } = Astro.params;
 if (!isLocale(lang)) return new Response(null, { status: 404 });
@@ -14,7 +14,9 @@ const qCountry = Astro.url.searchParams.get('country');
 const type = (listingTypes as readonly string[]).includes(qType ?? '') ? (qType as ListingType) : undefined;
 const country = qCountry === 'ID' || qCountry === 'SA' ? qCountry : undefined;
 
-const { items, isSample } = await getListings({ type, country });
+const query = cleanQuery(Astro.url.searchParams.get('q'));
+
+const { items, isSample } = await getListings({ type, country, q: query || undefined });
 const place = (i: (typeof items)[number]) => [i.city, t(`dir.country.${i.country}`)].filter(Boolean).join(', ');
 const points = items.map((i) => ({
   id: i.id,
@@ -27,8 +29,9 @@ const points = items.map((i) => ({
   place: place(i),
 }));
 
-const href = (p: { type?: string; country?: string }) => {
+const href = (p: { type?: string; country?: string; q?: string }) => {
   const sp = new URLSearchParams();
+  if (p.q ?? query) sp.set('q', p.q ?? query);
   if (p.type) sp.set('type', p.type);
   if (p.country) sp.set('country', p.country);
   const s = sp.toString();
@@ -46,6 +49,14 @@ const href = (p: { type?: string; country?: string }) => {
 
   <div class="container">
     <div class="toolbar">
+      <form class="search" role="search" method="get" action={`/${lang}/direktori`}>
+        <label class="sr-only" for="dir-q">{t('dir.search')}</label>
+        <Icon name="search" size={18} />
+        <input id="dir-q" type="search" name="q" value={query} placeholder={t('dir.search')} maxlength="60" autocomplete="off" enterkeyhint="search" />
+        {type && <input type="hidden" name="type" value={type} />}
+        {country && <input type="hidden" name="country" value={country} />}
+        <button type="submit" class="btn btn-green">{t('dir.searchBtn')}</button>
+      </form>
       <div class="filter-group" role="group" aria-label={t('dir.category')}>
         <span class="filter-label">{t('dir.category')}</span>
         <div class="chips">
@@ -80,7 +91,7 @@ const href = (p: { type?: string; country?: string }) => {
 
       <div class="results">
         <div class="results-head">
-          <span>{t('dir.results')}</span>
+          <span>{query ? <>{t('dir.searchFor')} “{query}”</> : t('dir.results')}</span>
           <span class="count">{items.length}</span>
         </div>
         <ul class="list" id="listing-list">
@@ -88,6 +99,7 @@ const href = (p: { type?: string; country?: string }) => {
             <li class="empty">
               <Icon name="map" size={32} />
               <p>{t('dir.empty')}</p>
+              {(type || country || query) && <a class="link-arrow" href={`/${lang}/direktori`}>{t('dir.clear')}</a>}
             </li>
           )}
           {items.map((i) => (
@@ -96,9 +108,12 @@ const href = (p: { type?: string; country?: string }) => {
               <span class="type-icon"><Icon name={i.type} /></span>
               <div class="item-body">
                 <span class="type-label">{t(`type.${i.type}`)}</span>
-                <h2>{pick(i.name, lang)}</h2>
+                <h2><a href={`/${lang}/direktori/${i.slug}`}>{pick(i.name, lang)}</a>{i.verified && <span class="badge" title={t('dir.verified')}><Icon name="verified" size={16} /></span>}</h2>
                 <p>{pick(i.summary, lang)}</p>
-                <span class="where"><span class={`flag flag-${i.country}`}></span>{place(i)}</span>
+                <div class="item-foot">
+                  <span class="where"><span class={`flag flag-${i.country}`}></span>{place(i)}</span>
+                  <a class="link-arrow detail" href={`/${lang}/direktori/${i.slug}`}>{t('dir.detail')}<Icon name="arrow" class="flip" /></a>
+                </div>
               </div>
             </li>
           ))}
@@ -158,6 +173,17 @@ const href = (p: { type?: string; country?: string }) => {
   .page-head .container { position: relative; }
   .page-head h1 { font-size: clamp(1.9rem, 4vw, 2.75rem); font-weight: 800; margin: .5rem 0 .6rem; color: var(--emerald-950); }
   .page-head p { color: var(--muted); max-width: 40rem; }
+
+  .search {
+    flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: .5rem; padding: .3rem .3rem .3rem .9rem;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--sand-50);
+  }
+  [dir='rtl'] .search { padding: .3rem .9rem .3rem .3rem; }
+  .search:focus-within { border-color: var(--emerald-700); box-shadow: 0 0 0 3px var(--emerald-50); }
+  .search > svg { color: var(--muted); flex: none; }
+  .search input { flex: 1; min-width: 0; width: 100%; border: 0; background: none; font: inherit; font-size: .95rem; color: var(--ink); padding: .45rem 0; outline: none; }
+  .search .btn { padding: .55rem 1.1rem; font-size: .88rem; box-shadow: none; }
+  .search .btn:hover { transform: none; }
 
   .toolbar {
     display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-end;
@@ -220,21 +246,14 @@ const href = (p: { type?: string; country?: string }) => {
   .item.is-active { background: var(--type-bg); border-color: var(--type); }
   .item-btn { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; border-radius: inherit; z-index: 1; }
   .item-body { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
-  .item h2 { font-size: 1.02rem; font-weight: 700; letter-spacing: -0.01em; }
+  .item h2 { font-size: 1.02rem; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: .35rem; }
+  .item h2 a { color: inherit; text-decoration: none; position: relative; z-index: 2; }
+  .item h2 a:hover { color: var(--type); text-decoration: underline; text-underline-offset: 3px; }
+  .badge { display: inline-flex; color: var(--emerald-700); flex: none; }
+  .item-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; }
+  .detail { position: relative; z-index: 2; font-size: .82rem; color: var(--type); margin-top: .3rem; }
   .item p { color: var(--muted); font-size: .88rem; line-height: 1.55; }
   .where { display: inline-flex; align-items: center; gap: .45rem; margin-top: .3rem; font-size: .8rem; font-weight: 600; color: var(--muted); }
   .empty { display: flex; flex-direction: column; align-items: center; gap: .75rem; padding: 3rem 1rem; color: var(--muted); text-align: center; }
 
-  /* Peta */
-  :global(.sn-marker) {
-    width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: pointer;
-    background: var(--c); border: 3px solid #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
-    transition: width .15s ease, height .15s ease, box-shadow .15s ease;
-  }
-  :global(.sn-marker:hover), :global(.sn-marker.is-active) { width: 24px; height: 24px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 25%, transparent), 0 3px 8px rgb(0 0 0 / 30%); z-index: 2; }
-  :global(.maplibregl-popup-content) { border-radius: 12px; padding: .75rem .9rem; box-shadow: var(--shadow); font-family: inherit; }
-  :global(.sn-popup) { display: flex; flex-direction: column; gap: .15rem; }
-  :global(.sn-popup-type) { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-  :global(.sn-popup strong) { font-size: .95rem; color: var(--ink); }
-  :global(.sn-popup small) { color: var(--muted); font-size: .8rem; }
 </style>
