@@ -4,6 +4,8 @@ import Icon from '../../../components/Icon.astro';
 import ListingsMap from '../../../components/ListingsMap';
 import { isLocale, isRtl, useT, type Locale } from '../../../i18n/ui';
 import { contactLinks, getListing, pick, sendInquiry, typeColors } from '../../../lib/listings';
+import { getArticlesForListing } from '../../../lib/heritage';
+import { useHeritageT } from '../../../i18n/heritage';
 
 const { lang, slug } = Astro.params;
 if (!isLocale(lang) || !slug) return new Response(null, { status: 404 });
@@ -11,6 +13,8 @@ const t = useT(lang);
 
 const page = await getListing(slug);
 if (!page) Astro.response.status = 404;
+const stories = page ? await getArticlesForListing(page.listing, page.isSample) : [];
+const ht = useHeritageT(lang);
 
 // Formulir "Kirim pesan": POST ke halaman ini sendiri (Astro memeriksa Origin untuk mencegah CSRF).
 type FormState = { status: 'idle' | 'ok' | 'invalid' | 'error'; name?: string; email?: string; message?: string };
@@ -92,6 +96,24 @@ const contactIcon = { whatsapp: 'whatsapp', phone: 'phone', email: 'mail', websi
             <section class="card">
               <h2>{t('dir.about')}</h2>
               <div class="prose">{paragraphs.map((p) => <p>{p}</p>)}</div>
+            </section>
+          )}
+
+          {stories.length > 0 && (
+            <section class="card t-heritage_site">
+              <h2>{ht('her.onListing')}</h2>
+              <ul class="rows">
+                {stories.map((s) => (
+                  <li>
+                    <span class="row-icon"><Icon name="heritage_site" size={20} /></span>
+                    <div>
+                      <a class="story" href={`/${lang}/warisan/${s.slug}`}><strong>{pick(s.title, lang)}</strong></a>
+                      <small>{ht(`her.cat.${s.category}`)}</small>
+                      {pick(s.summary, lang) && <p>{pick(s.summary, lang)}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 
@@ -313,6 +335,8 @@ const contactIcon = { whatsapp: 'whatsapp', phone: 'phone', email: 'mail', websi
   .rows div { display: flex; flex-direction: column; gap: .15rem; }
   .rows small { color: var(--muted); font-size: .85rem; font-weight: 600; }
   .rows p { color: var(--muted); font-size: .9rem; }
+  .story { color: var(--ink); text-decoration: none; }
+  .story:hover { color: var(--emerald-700); text-decoration: underline; }
 
   .ask { display: flex; flex-direction: column; gap: .9rem; margin-top: 1rem; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
