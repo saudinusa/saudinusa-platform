@@ -1,0 +1,304 @@
+---
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import ProductArt from '../../components/ProductArt.astro';
+import { isLocale, useT } from '../../i18n/ui';
+import { useUmkmT } from '../../i18n/umkm';
+import { pick } from '../../lib/listings';
+import { categoryStyle, cleanQuery, formatPrice, getCatalog, isCategory, productCategories, type CatalogProduct } from '../../lib/products';
+
+const { lang } = Astro.params;
+if (!isLocale(lang)) return new Response(null, { status: 404 });
+const t = useT(lang);
+const u = useUmkmT(lang);
+
+const sp = Astro.url.searchParams;
+const category = isCategory(sp.get('cat')) ? sp.get('cat')! as (typeof productCategories)[number] : undefined;
+const halal = sp.get('halal') === '1';
+const exportReady = sp.get('export') === '1';
+const query = cleanQuery(sp.get('q'));
+
+const catalog = await getCatalog({ category, halal, exportReady, q: query || undefined });
+const { items, counts, total, isSample } = catalog;
+
+const href = (p: { cat?: string | null; halal?: boolean; export?: boolean; q?: string }) => {
+  const s = new URLSearchParams();
+  const q = p.q ?? query;
+  if (q) s.set('q', q);
+  const cat = p.cat === null ? undefined : (p.cat ?? category);
+  if (cat) s.set('cat', cat);
+  if (p.halal ?? halal) s.set('halal', '1');
+  if (p.export ?? exportReady) s.set('export', '1');
+  const str = s.toString();
+  return `/${lang}/umkm${str ? `?${str}` : ''}`;
+};
+
+const visibleCats = productCategories.filter((c) => (counts[c] ?? 0) > 0 || c === category);
+const sellers = [...new Map(items.map((p) => [p.seller.id, p.seller])).values()];
+const productCount = (id: string) => items.filter((p) => p.seller.id === id).length;
+const place = (p: CatalogProduct) => [p.seller.city, t(`dir.country.${p.seller.country}`)].filter(Boolean).join(', ');
+const hasFilter = Boolean(category || halal || exportReady || query);
+---
+<Base lang={lang} title={u('umkm.title')} description={u('umkm.sub')}>
+  <section class="page-head">
+    <div class="container">
+      <span class="eyebrow">{u('umkm.eyebrow')}</span>
+      <h1>{u('umkm.title')}</h1>
+      <p>{u('umkm.sub')}</p>
+    </div>
+  </section>
+
+  <div class="container">
+    <div class="toolbar">
+      <form class="search" role="search" method="get" action={`/${lang}/umkm`}>
+        <label class="sr-only" for="umkm-q">{u('umkm.search')}</label>
+        <Icon name="search" size={18} />
+        <input id="umkm-q" type="search" name="q" value={query} placeholder={u('umkm.search')} maxlength="60" autocomplete="off" enterkeyhint="search" />
+        {category && <input type="hidden" name="cat" value={category} />}
+        {halal && <input type="hidden" name="halal" value="1" />}
+        {exportReady && <input type="hidden" name="export" value="1" />}
+        <button type="submit" class="btn btn-green">{u('umkm.searchBtn')}</button>
+      </form>
+      <div class="filter-group grow" role="group" aria-label={u('umkm.category')}>
+        <span class="filter-label">{u('umkm.category')}</span>
+        <div class="chips">
+          <a href={href({ cat: null })} aria-current={!category ? 'true' : undefined}>
+            <Icon name="layers" size={16} />{u('umkm.all')}<span class="n">{total}</span>
+          </a>
+          {visibleCats.map((c) => (
+            <a href={href({ cat: c })} aria-current={category === c ? 'true' : undefined} style={`--type:${categoryStyle[c].color};--type-bg:${categoryStyle[c].bg}`}>
+              <i class="dot"></i>{u(`umkm.cat.${c}`)}<span class="n">{counts[c] ?? 0}</span>
+            </a>
+          ))}
+        </div>
+      </div>
+      <div class="filter-group" role="group" aria-label={u('umkm.filters')}>
+        <span class="filter-label">{u('umkm.filters')}</span>
+        <div class="toggles">
+          <a href={href({ halal: !halal })} aria-pressed={halal ? 'true' : 'false'} role="button">
+            <span class="box">{halal && <Icon name="check" size={14} />}</span>{u('umkm.halalOnly')}
+          </a>
+          <a href={href({ export: !exportReady })} aria-pressed={exportReady ? 'true' : 'false'} role="button">
+            <span class="box">{exportReady && <Icon name="check" size={14} />}</span>{u('umkm.exportOnly')}
+          </a>
+        </div>
+      </div>
+    </div>
+
+    {isSample && <p class="note"><Icon name="info" size={18} />{u('umkm.sample')}</p>}
+
+    <div class="results-head">
+      <h2>
+        {query ? <>{u('umkm.resultsFor')} “{query}”</> : category ? u(`umkm.cat.${category}`) : u('umkm.all')}
+        <span class="count">{items.length} {u('umkm.results')}</span>
+      </h2>
+      {hasFilter && <a class="link-arrow clear" href={`/${lang}/umkm`}><Icon name="close" size={16} />{u('umkm.clear')}</a>}
+    </div>
+
+    {items.length === 0 ? (
+      <div class="empty">
+        <Icon name="umkm" size={36} />
+        <p>{u('umkm.empty')}</p>
+        {hasFilter && <a class="link-arrow" href={`/${lang}/umkm`}>{u('umkm.clear')}</a>}
+      </div>
+    ) : (
+      <ul class="grid">
+        {items.map((p) => {
+          const price = formatPrice(p, lang);
+          return (
+            <li class="card">
+              <a class="cover" href={`/${lang}/umkm/${p.slug}`} tabindex="-1" aria-hidden="true">
+                <ProductArt category={p.category} imageUrl={p.image_url} />
+                {p.featured && <span class="ribbon"><Icon name="verified" size={14} />{u('umkm.featured')}</span>}
+              </a>
+              <div class="body">
+                <span class="cat" style={`--c:${categoryStyle[p.category].color}`}>{u(`umkm.cat.${p.category}`)}</span>
+                <h3><a href={`/${lang}/umkm/${p.slug}`}>{pick(p.name, lang)}</a></h3>
+                <p class="price">
+                  {price ? <bdi>{price}</bdi> : u('umkm.priceAsk')}
+                  {price && p.unit && <small> / {p.unit}</small>}
+                </p>
+                <div class="tags">
+                  {p.halal_certified && <span class="tag ok"><Icon name="check" size={12} />{u('umkm.halal')}</span>}
+                  {p.export_ready && <span class="tag ok"><Icon name="globe" size={12} />{u('umkm.export')}</span>}
+                  {p.moq && <span class="tag moq">{u('umkm.moq')} <bdi>{p.moq}</bdi></span>}
+                </div>
+                <div class="seller">
+                  <span class={`flag flag-${p.seller.country}`}></span>
+                  <span class="sname">{pick(p.seller.name, lang)}</span>
+                  {p.seller.verified && <span class="vf" title={u('umkm.verified')}><Icon name="verified" size={14} /></span>}
+                  <span class="city">· {place(p)}</span>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+
+    {sellers.length > 0 && (
+      <section class="sellers">
+        <h2>{u('umkm.sellers')}</h2>
+        <ul>
+          {sellers.map((s) => (
+            <li>
+              <a class="t-umkm" href={`/${lang}/direktori/${s.slug}`}>
+                <span class="type-icon"><Icon name="umkm" /></span>
+                <span class="sbody">
+                  <strong>{pick(s.name, lang)}{s.verified && <Icon name="verified" size={15} class="vf" />}</strong>
+                  <small><span class={`flag flag-${s.country}`}></span>{[s.city, s.region].filter(Boolean).join(', ')} · {productCount(s.id)} {u('umkm.results')}</small>
+                </span>
+                <Icon name="arrow" size={18} class="flip go" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </div>
+
+  <section class="band">
+    <div class="container band-inner">
+      <div>
+        <h2>{u('umkm.join.title')}</h2>
+        <p>{u('umkm.join.sub')}</p>
+      </div>
+      <a class="btn btn-primary" href={`/${lang}/direktori?type=umkm`}>{u('umkm.join.cta')}<Icon name="arrow" class="flip" /></a>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .page-head {
+    position: relative; overflow: hidden; padding: 3rem 0 2.5rem;
+    background: linear-gradient(180deg, var(--sand-100), var(--sand-50)); border-bottom: 1px solid var(--line);
+  }
+  .page-head::before {
+    content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .35; pointer-events: none;
+    mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 100% 0%, #000, transparent 70%);
+  }
+  [dir='rtl'] .page-head::before {
+    mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+    -webkit-mask-image: radial-gradient(60% 120% at 0% 0%, #000, transparent 70%);
+  }
+  .page-head .container { position: relative; }
+  .page-head h1 { font-size: clamp(1.9rem, 4vw, 2.75rem); font-weight: 800; margin: .5rem 0 .6rem; color: var(--emerald-950); }
+  .page-head p { color: var(--muted); max-width: 42rem; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-end;
+    margin: -1.5rem 0 1.25rem; padding: 1.1rem 1.25rem; position: relative;
+    background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .search {
+    flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: .5rem; padding: .3rem .3rem .3rem .9rem;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--sand-50);
+  }
+  [dir='rtl'] .search { padding: .3rem .9rem .3rem .3rem; }
+  .search:focus-within { border-color: var(--emerald-700); box-shadow: 0 0 0 3px var(--emerald-50); }
+  .search > svg { color: var(--muted); flex: none; }
+  .search input { flex: 1; min-width: 0; width: 100%; border: 0; background: none; font: inherit; font-size: .95rem; color: var(--ink); padding: .45rem 0; outline: none; }
+  .search .btn { padding: .55rem 1.1rem; font-size: .88rem; box-shadow: none; }
+  .search .btn:hover { transform: none; }
+
+  .filter-group { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+  .filter-group.grow { flex: 1 1 420px; }
+  .filter-label { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  :lang(ar) .filter-label { letter-spacing: 0; font-size: .8rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .chips a {
+    display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .55rem .45rem .85rem; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--sand-50); color: var(--ink);
+    text-decoration: none; font-size: .87rem; font-weight: 600; transition: all .15s ease;
+  }
+  [dir='rtl'] .chips a { padding: .45rem .85rem .45rem .55rem; }
+  .chips a svg { color: var(--muted); }
+  .chips .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--type); }
+  .chips .n { min-width: 1.5rem; text-align: center; padding: 0 .4rem; border-radius: 999px; background: var(--white); border: 1px solid var(--line); font-size: .74rem; color: var(--muted); }
+  .chips a:hover { border-color: var(--type, var(--green)); background: var(--type-bg, var(--emerald-50)); }
+  .chips a[aria-current] { background: var(--type, var(--emerald-700)); border-color: var(--type, var(--emerald-700)); color: #fff; }
+  .chips a[aria-current] svg { color: #fff; }
+  .chips a[aria-current] .dot { background: #fff; }
+  .chips a[aria-current] .n { background: rgb(255 255 255 / 20%); border-color: transparent; color: #fff; }
+
+  .toggles { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .toggles a {
+    display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .85rem; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--sand-50); color: var(--ink); text-decoration: none; font-size: .87rem; font-weight: 600;
+  }
+  .toggles .box { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #b9b19c; background: var(--white); }
+  .toggles a:hover { border-color: var(--emerald-700); }
+  .toggles a[aria-pressed='true'] { background: var(--emerald-50); border-color: var(--emerald-700); color: var(--emerald-800); }
+  .toggles a[aria-pressed='true'] .box { background: var(--emerald-700); border-color: var(--emerald-700); color: #fff; }
+
+  .note {
+    display: flex; align-items: center; gap: .6rem; margin: 0 0 1.25rem; padding: .7rem 1rem;
+    border-radius: var(--radius-sm); background: #fdf7e4; border: 1px solid var(--gold-200); color: #6f5512; font-size: .9rem;
+  }
+  .note svg { flex: none; color: var(--gold-600); }
+
+  .results-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 1.75rem 0 1rem; }
+  .results-head h2 { font-size: 1.3rem; font-weight: 800; color: var(--emerald-950); display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; }
+  .count { font-size: .85rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+  .clear { font-size: .87rem; color: var(--muted); }
+  .clear:hover { color: var(--red-700); }
+
+  .grid { list-style: none; margin: 0 0 3rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1.1rem; }
+  @media (max-width: 560px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; } }
+  .card {
+    position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--white);
+    border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: var(--shadow); border-color: var(--gold-200); }
+  .cover { position: relative; display: block; border-bottom: 1px solid var(--line); }
+  .ribbon {
+    position: absolute; top: .65rem; inset-inline-start: .65rem; display: inline-flex; align-items: center; gap: .3rem;
+    padding: .2rem .6rem; border-radius: 999px; background: var(--gold-500); color: var(--emerald-950); font-size: .72rem; font-weight: 800;
+    box-shadow: 0 4px 10px -4px rgb(0 0 0 / 30%);
+  }
+  .body { display: flex; flex-direction: column; gap: .35rem; padding: .9rem 1rem 1rem; flex: 1; }
+  .cat { font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c); }
+  :lang(ar) .cat { letter-spacing: 0; font-size: .78rem; }
+  .card h3 { font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.35; }
+  .card h3 a { color: var(--ink); text-decoration: none; }
+  .card h3 a::after { content: ''; position: absolute; inset: 0; }
+  .card h3 a:hover { color: var(--emerald-700); }
+  .price { font-weight: 800; color: var(--emerald-800); font-size: .98rem; }
+  .price small { font-weight: 600; color: var(--muted); font-size: .8rem; }
+  .tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .tag { display: inline-flex; align-items: center; gap: .25rem; font-size: .72rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px; white-space: nowrap; background: var(--sand-100); border: 1px solid var(--line); color: var(--ink); }
+  .tag.ok { background: var(--emerald-50); border-color: var(--emerald-100); color: var(--emerald-700); }
+  .seller { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: auto; padding-top: .55rem; border-top: 1px dashed var(--line); font-size: .8rem; color: var(--muted); }
+  .sname { font-weight: 700; color: var(--ink); }
+  .vf { color: var(--emerald-700); display: inline-flex; }
+  @media (max-width: 560px) {
+    .body { padding: .7rem .75rem .8rem; }
+    .card h3 { font-size: .9rem; }
+    .price { font-size: .88rem; }
+    .city { display: none; }
+    .tag.moq { display: none; }
+  }
+
+  .empty { display: flex; flex-direction: column; align-items: center; gap: .75rem; padding: 4rem 1rem; color: var(--muted); text-align: center; background: var(--white); border: 1px dashed var(--line); border-radius: var(--radius); margin-bottom: 3rem; }
+
+  .sellers { margin-bottom: 3.5rem; }
+  .sellers h2 { font-size: 1.3rem; font-weight: 800; color: var(--emerald-950); margin-bottom: 1rem; }
+  .sellers ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: .75rem; }
+  .sellers a {
+    display: flex; align-items: center; gap: .85rem; padding: .85rem 1rem; border-radius: var(--radius); background: var(--white);
+    border: 1px solid var(--line); text-decoration: none; color: var(--ink); transition: border-color .15s ease, background-color .15s ease;
+  }
+  .sellers a:hover { border-color: var(--emerald-700); background: var(--emerald-50); }
+  .sbody { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1; }
+  .sbody strong { display: inline-flex; align-items: center; gap: .3rem; font-size: .95rem; }
+  .sbody :global(.vf) { color: var(--emerald-700); }
+  .sbody small { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; font-weight: 600; }
+  .go { color: var(--muted); flex: none; }
+
+  .band { background: var(--emerald-900); color: #fff; position: relative; overflow: hidden; }
+  .band::before { content: ''; position: absolute; inset: 0; background: var(--pattern); opacity: .18; }
+  .band-inner { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 2rem; padding-block: 2.5rem; }
+  .band h2 { font-size: clamp(1.35rem, 3vw, 1.75rem); font-weight: 800; }
+  .band p { color: rgb(255 255 255 / 78%); margin-top: .35rem; max-width: 40rem; }
+</style>
